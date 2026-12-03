@@ -1,0 +1,8 @@
+node_modules/
+.pnpm-store/
+node_modules.previous/
+dist/
+*.bundle
+*.log
+.env*
+backups/
