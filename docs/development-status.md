@@ -1,10 +1,19 @@
 # 开发状态
 
-当前版本 V0.0.1。Windows 工作区此前为空，在项目目录、下载目录和桌面未找到 cashflow-calendar-v0.0.1.bundle。目标远端的 Git 引用查询返回空结果，因此重建了 V0.0.1。此前云端提交为 50026d4 和 32db450。如补交原始 bundle，应在独立目录验证和比对历史后再决定合并方式。
+当前版本 V0.0.2，已实现余额基准、手动收支、当前实际余额和月度统计。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
 
-已实现中文月历、月份导航、日期选择、回到今天、IndexedDB 初始化及 PWA 基础。正式财务功能按路线图开发。下一版先定义余额基准及单次收支的数据结构，实现录入、修改、删除、完成状态和刷新恢复，并测试实际余额只纳入已完成收支。
+## V0.0.2 验收
+
+- 本地通过八项自动化测试及生产构建。
+- Chrome 移动端自动化验证余额设置及编辑、收支增删改和状态切换、未来日期限制、跨年统计、月份切换及刷新恢复。布局覆盖 320、375、390、430 CSS 像素。
+- 在同一浏览器、同一站点路径上从 V0.0.1 切换至 V0.0.2，实际验证 `preferences` 的旧值保留、`entries` 创建、旧应用缓存清理，以及离线重新打开后余额和收支记录仍可读取。
+- iPhone Safari 真机安装及版本更新待验收。
+
+下一版按路线图建立打工场所、手动排班和工资规则的数据结构及界面。
 
 ## V0.0.1 正式发布
+
+首次开发时未找到原始 Git bundle，因此重建了 V0.0.1。原云端提交为 50026d4 和 32db450。如补交原始 bundle，应在独立目录验证和比对历史后再决定合并方式。
 
 2026-12-04（东京时间）以 `yoshinori-labs` 账号正常推送提交 `ab65e56` 至 `main`，启用 GitHub Actions 作为 Pages 发布源。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/)
 
