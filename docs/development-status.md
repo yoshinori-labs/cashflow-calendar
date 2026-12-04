@@ -1,6 +1,12 @@
 # 开发状态
 
-当前版本 V0.0.2，已实现余额基准、手动收支、当前实际余额和月度统计。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+当前版本 V0.0.2.1，修复缓存冲突可能造成的白屏。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+
+## V0.0.2.1 故障排查
+
+- 全新的 Chromium 和 WebKit 会话可直接渲染 V0.0.2 正式站点。给 V0.0.2 缓存注入返回 HTML 的模块响应后，两个浏览器均复现 HTTP 200 但 React 未挂载的白屏。用户设备上的触发原因尚待确认。
+- Service Worker 校验缓存 HTML 的版本和必需资源的 MIME。只有完整的新版本才会接管。缓存损坏时重新抓取，离线时提供恢复提示。只移除两个明确列出的旧现金流日历缓存。
+- 启动提示独立于 React。数据库升级沿用现有版本 2，财务记录仍保存在 IndexedDB。iPhone Safari 主屏幕安装实例的更新待真机确认。
 
 ## V0.0.2 验收
 

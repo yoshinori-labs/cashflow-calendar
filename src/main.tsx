@@ -137,6 +137,7 @@ function App() {
   }
 
   useEffect(() => {
+    window.dispatchEvent(new Event('cashflow:ready'))
     void load()
     const updateToday = () => setToday(tokyoToday())
     const timer = window.setInterval(updateToday, 30000)
@@ -344,11 +345,9 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
-
-if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-      .catch(error => console.error('PWA 注册失败', error))
-  })
-}
+createRoot(document.getElementById('root')!, {
+  onUncaughtError(error) {
+    console.error(error)
+    window.dispatchEvent(new Event('cashflow:failed'))
+  },
+}).render(<App />)

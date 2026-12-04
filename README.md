@@ -1,8 +1,10 @@
 # Cashflow Calendar
 
-现金流日历是一款面向 iPhone 和电脑浏览器的本地现金流应用。V0.0.2 支持初始余额、手动收支、实际余额和月度收支统计。
+现金流日历是一款面向 iPhone 和电脑浏览器的本地现金流应用。V0.0.2.1 修复了应用缓存冲突时的启动问题，保留初始余额、手动收支、实际余额和月度收支统计。
 
 [打开正式版](https://yoshinori-labs.github.io/cashflow-calendar/)
+
+如果旧页面仍然空白，请联网后[打开恢复入口](https://yoshinori-labs.github.io/cashflow-calendar/index.html?cashflow-retry=1)，再重新打开正式版。此操作保留浏览器中的财务记录。
 
 ## 使用方法
 

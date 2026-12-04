@@ -4,14 +4,62 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#ffffff">
-    <meta name="app-version" content="0.0.2">
+    <meta name="app-version" content="0.0.2.1">
     <meta name="apple-mobile-web-app-title" content="现金流日历">
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="apple-touch-icon" href="./icon-192.png">
     <link rel="icon" href="./icon-192.png">
     <title>现金流日历 · Cashflow Calendar</title>
+    <script>
+      (function () {
+        var failed = false
+        var ready = false
+        function showFailure(message, temporary) {
+          if (!temporary) failed = true
+          function show() {
+            var startup = document.getElementById('startup')
+            var status = document.getElementById('startup-status')
+            startup.hidden = false
+            status.textContent = message
+          }
+          if (document.getElementById('startup')) show()
+          else document.addEventListener('DOMContentLoaded', show, { once: true })
+        }
+        var timer = setTimeout(function () {
+          if (!ready && !failed) showFailure('应用启动超时。请检查网络后重试。', true)
+        }, 8000)
+        window.addEventListener('error', function (event) {
+          var target = event.target
+          if (target && (target.tagName === 'SCRIPT' ||
+              (target.tagName === 'LINK' && /^(stylesheet|modulepreload)$/.test(target.rel)))) {
+            showFailure('应用文件加载失败。请联网后重试。')
+          } else if (!ready && event.message) {
+            showFailure('应用启动失败。请重新加载应用。')
+          }
+        }, true)
+        window.addEventListener('cashflow:ready', function () {
+          ready = true
+          clearTimeout(timer)
+          if (!failed) document.getElementById('startup').hidden = true
+        })
+        window.addEventListener('cashflow:failed', function () {
+          showFailure('应用启动失败。请重新加载应用。')
+        })
+        if ('%PROD%' === 'true' && 'serviceWorker' in navigator && window.isSecureContext) {
+          navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(function (error) {
+            console.warn('PWA 缓存暂不可用', error)
+          })
+        }
+      }())
+    </script>
   </head>
   <body>
+    <section id="startup" style="max-width:32rem;margin:2rem auto;padding:1rem">
+      <h1>现金流日历</h1>
+      <p id="startup-status" role="status">正在启动。如果页面未打开，请联网后重试。</p>
+      <noscript>请启用 JavaScript 后重新打开应用。</noscript>
+      <a href="./index.html?cashflow-retry=1">重新加载应用</a>
+    </section>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

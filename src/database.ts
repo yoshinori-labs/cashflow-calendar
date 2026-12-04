@@ -3,23 +3,27 @@ import type { Baseline, Entry, Ledger } from './finance'
 export function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('cashflow-calendar', 2)
-    let blocked = false
+    let abandoned = false
+    function fail(error: unknown) {
+      clearTimeout(timeout)
+      abandoned = true
+      reject(error)
+    }
+    const timeout = setTimeout(() => fail(new Error('本地数据库响应超时，请重试。')), 8000)
     request.onupgradeneeded = event => {
       const db = request.result
       if (event.oldVersion < 1) db.createObjectStore('preferences')
       if (event.oldVersion < 2) db.createObjectStore('entries', { keyPath: 'id' })
     }
-    request.onblocked = () => {
-      blocked = true
-      reject(new Error('请关闭其他现金流日历页面，然后重试。'))
-    }
+    request.onblocked = () => fail(new Error('请关闭其他现金流日历页面，然后重试。'))
     request.onsuccess = () => {
+      clearTimeout(timeout)
       const db = request.result
       db.onversionchange = () => db.close()
-      if (blocked) db.close()
+      if (abandoned) db.close()
       else resolve(db)
     }
-    request.onerror = () => reject(request.error)
+    request.onerror = () => fail(request.error)
   })
 }
 
