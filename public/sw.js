@@ -1,10 +1,15 @@
 // Cache only a complete app shell whose HTML and assets belong to this release.
-const version = '0.0.3'
-const cacheName = `cashflow-calendar-shell-${version}`
+const release = /* CASHFLOW_RELEASE */ null
+const { version } = release
 const scope = self.registration.scope
+const prefix = 'cashflow-calendar:program:' + scope + ':'
+const cacheName = prefix + release.id
 const scopePath = new URL(scope).pathname
 const assetBase = new URL('assets/', scope).href
-const obsoleteCaches = ['cashflow-calendar-shell-v1', 'cashflow-calendar-shell-0.0.2', 'cashflow-calendar-shell-0.0.2.1']
+const legacyCaches = [
+  'cashflow-calendar-shell-v1', 'cashflow-calendar-shell-0.0.2',
+  'cashflow-calendar-shell-0.0.2.1', 'cashflow-calendar-shell-0.0.3',
+]
 
 function isAssetResponse(url, response) {
   if (!response?.ok || response.redirected) return false
@@ -18,7 +23,8 @@ async function shellAssets(response) {
     throw new Error('App shell unavailable')
   }
   const html = await response.clone().text()
-  if (!html.includes(`name="app-version" content="${version}"`)) throw new Error('App shell version mismatch')
+  if (!html.includes(`name="app-version" content="${version}"`) ||
+      !html.includes(`name="app-release" content="${release.id}"`)) throw new Error('App shell version mismatch')
   const assets = [...new Set([...html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+\.(?:js|css))"/g)]
     .map(match => new URL(match[1], scope).href))]
   if (!assets.some(url => url.endsWith('.js')) || !assets.some(url => url.endsWith('.css')) ||
@@ -27,8 +33,7 @@ async function shellAssets(response) {
 }
 
 async function refreshShell(cache) {
-  const url = new URL(scope)
-  url.searchParams.set('cashflow-release', version)
+  const url = new URL(release.shell, scope)
   const html = await fetch(url, { cache: 'no-store' })
   const assets = await shellAssets(html)
   const responses = await Promise.all(assets.map(async asset => {
@@ -60,21 +65,35 @@ function recoveryPage() {
       <h1>现金流日历暂时无法启动</h1>
       <p>应用文件暂时不可用。请联网后重试，你的本地财务记录仍保存在浏览器中。</p>
       <a href="./index.html?cashflow-retry=1">重新加载应用</a>
+      <a href="./update.html">打开更新协助页</a>
     </main></html>`, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
 }
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    await refreshShell(await caches.open(cacheName))
-    await self.skipWaiting()
+    try {
+      await refreshShell(await caches.open(cacheName))
+    } catch (error) {
+      await caches.delete(cacheName)
+      throw error
+    }
   })())
 })
 
+self.addEventListener('message', event => {
+  const message = event.data
+  if (message?.app !== release.app) return
+  if (message.type === 'version') event.ports[0]?.postMessage(release)
+  if (message.type === 'activate' && message.id === release.id) {
+    event.waitUntil((async () => {
+      if (await cachedShell(await caches.open(cacheName))) await self.skipWaiting()
+    })())
+  }
+})
+
 self.addEventListener('activate', event => {
-  event.waitUntil((async () => {
-    await Promise.all(obsoleteCaches.map(name => caches.delete(name)))
-    await self.clients.claim()
-  })())
+  // Older tabs have no release handshake. Keep their assets until they close.
+  event.waitUntil(self.clients.claim())
 })
 
 self.addEventListener('fetch', event => {
@@ -101,6 +120,12 @@ self.addEventListener('fetch', event => {
       try {
         const cached = await (await caches.open(cacheName)).match(event.request)
         if (isAssetResponse(url.href, cached)) return cached
+        // Other tabs may still run an older, valid shell after this worker takes control.
+        for (const name of await caches.keys()) {
+          if (name === cacheName || (!name.startsWith(prefix) && !legacyCaches.includes(name))) continue
+          const previous = await (await caches.open(name)).match(event.request)
+          if (isAssetResponse(url.href, previous)) return previous
+        }
       } catch {
         // Cache restrictions must not block loading directly from Pages.
       }

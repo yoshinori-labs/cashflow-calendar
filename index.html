@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#ffffff">
-    <meta name="app-version" content="0.0.3">
+    <meta name="app-version" content="%CASHFLOW_VERSION%">
+    <meta name="app-release" content="%CASHFLOW_RELEASE%">
     <meta name="apple-mobile-web-app-title" content="现金流日历">
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="apple-touch-icon" href="./icon-192.png">
@@ -59,6 +60,7 @@
       <p id="startup-status" role="status">正在启动。如果页面未打开，请联网后重试。</p>
       <noscript>请启用 JavaScript 后重新打开应用。</noscript>
       <a href="./index.html?cashflow-retry=1">重新加载应用</a>
+      <a href="./update.html">打开更新协助页</a>
     </section>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

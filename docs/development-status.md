@@ -1,6 +1,12 @@
 # 开发状态
 
-当前版本 V0.0.3，合并原 V0.0.3 排班管理及 V0.0.4 工资自动结算范围。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+当前版本 V0.0.3.1，加入 PWA 版本管理。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+
+首页底部显示运行版本并支持自动与手动检查。更新通过校验后等待确认，表单和数据库写入期间阻止刷新。数据库仍为版本 3。V0.0.3 无更新界面，可联网打开后关闭所有该应用的页面，再从原入口启动。
+
+Chromium 和 WebKit 已用 V0.0.3、V0.0.3.1 及仅供测试的 V0.0.3.2 构建验证迁移、待激活、手动确认、多标签草稿保护、离线与全部账本对象仓库保留。iPhone 主屏幕应用的前台检测及真机迁移待验收。
+
+## V0.0.3 排班与工资
 
 已加入场所设置、手动班次、工资周期、预计收入和到账更正。数据迁移保留原余额及手动收支。后续功能按路线图推进。
 

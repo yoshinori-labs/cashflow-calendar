@@ -63,7 +63,7 @@ export function WorkSettings({ records, busy, mutate }: WorkProps) {
       </div>
     </li>)}</ul>
     {!editing && <div className="actions"><button className="primary" disabled={busy} onClick={() => setEditing('new')}>新增场所</button></div>}
-    {editing && <form key={place?.id ?? 'new'} className="editor" onSubmit={submit} aria-label="打工场所设置">
+    {editing && <form key={place?.id ?? 'new'} className="editor" data-update-editor onSubmit={submit} aria-label="打工场所设置">
       <fieldset disabled={busy}>
         <div className="form-pair">
           <label>场所名称<input name="name" defaultValue={place?.name} required /></label>
@@ -115,7 +115,7 @@ function ShiftForm({ editor, records, today, busy, mutate, close }: WorkProps & 
       start: get('start'), end: get('end'), rest: Number(get('rest')), completed: allPast && completed, note: get('note'),
     })), today), close)
   }
-  return <form className="editor" onSubmit={submit} aria-label={editing ? '编辑排班' : copy ? '复制排班' : '添加排班'}>
+  return <form className="editor" data-update-editor onSubmit={submit} aria-label={editing ? '编辑排班' : copy ? '复制排班' : '添加排班'}>
     <fieldset disabled={busy}>
       <div className="form-pair">
         <label>打工场所<select name="workplace" value={place?.id ?? ''} required onChange={event => {
@@ -190,7 +190,7 @@ function ReceiptForm({ expected, existing, today, busy, mutate, yen, close }: Wo
       amount: parseYen(get('amount'), true), date: get('date'), note: get('note'),
     }, today, Boolean(existing)), close)
   }
-  return <form className="editor" aria-label={existing ? '更正到账' : '确认工资到账'} onSubmit={submit}>
+  return <form className="editor" data-update-editor aria-label={existing ? '更正到账' : '确认工资到账'} onSubmit={submit}>
     <fieldset disabled={busy}>
       {existing && <p role="note">更正将更新实际余额。原预计金额 {yen.format(expected.total)} 将保留。</p>}
       <div className="form-pair">

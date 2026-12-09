@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>现金流日历更新协助</title>
+<main style="max-width:32rem;margin:2rem auto;padding:1rem;font:1rem/1.6 system-ui">
+  <h1>现金流日历更新协助</h1>
+  <p>若旧版没有更新按钮，请先保存或取消正在填写的内容，再下载更新。</p>
+  <button id="download" type="button">下载更新</button>
+  <p id="status" role="status"></p>
+  <p><a href="./">返回现金流日历</a></p>
+</main>
+<script>
+  var button = document.getElementById('download')
+  var statusText = document.getElementById('status')
+  button.addEventListener('click', async function () {
+    button.disabled = true
+    statusText.textContent = '正在下载新版本……'
+    try {
+      if (!navigator.onLine || !navigator.serviceWorker) throw new Error('Unavailable')
+      var registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      await registration.update()
+      var installing = registration.installing
+      if (installing) await new Promise(function (resolve, reject) {
+        function inspect() {
+          if (installing.state === 'installed' || installing.state === 'activated') resolve()
+          else if (installing.state === 'redundant') reject(new Error('Download failed'))
+        }
+        installing.addEventListener('statechange', inspect)
+        inspect()
+      })
+      if (registration.waiting) {
+        statusText.textContent = '下载完成。请关闭所有现金流日历标签页及主屏幕应用，再从原入口打开。'
+      } else {
+        statusText.textContent = '请关闭此页，再从原入口打开。若仍显示旧版，请在原浏览器或主屏幕应用内访问此协助页。'
+      }
+    } catch {
+      statusText.textContent = '更新未完成，请联网后重试。'
+    } finally {
+      button.disabled = false
+    }
+  })
+</script>
+</html>

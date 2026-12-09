@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { monthGrid, moveMonth, tokyoToday } from './calendar'
@@ -8,6 +8,7 @@ import { actualBalance, isCompleted, parseYen, summarize, validateBaseline, vali
 import type { Baseline, CashEntry, Entry, EntryType } from './finance'
 import { buildPayroll, payrollEntries } from './payroll'
 import { DayShifts, PayrollRows, WorkMonth, WorkSettings } from './work'
+import { appVersion, useAppUpdate } from './app-update'
 import './style.css'
 
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -47,7 +48,8 @@ function BaselineForm({ baseline, today, busy, onSave, onCancel }: {
   onCancel?: () => void
 }) {
   return (
-    <form className="editor" onSubmit={onSave} aria-label="余额基准设置">
+    <form className="editor" onSubmit={onSave} aria-label="余额基准设置" data-update-editor={baseline ? '' : undefined}
+      onChange={event => { event.currentTarget.dataset.updateEditor = '' }}>
       <p id="baseline-guide">填写基准日期开始时的实际可用资金。基准日前的收支已反映在这笔余额中。基准日当天起的已完成收支会另行计算，请勿重复计入。</p>
       <fieldset disabled={busy} aria-describedby="baseline-guide">
         <div className="form-pair">
@@ -77,7 +79,7 @@ function EntryForm({ draft, today, busy, onChange, onSave, onCancel }: {
 }) {
   const future = draft.date > today
   return (
-    <form className="editor" onSubmit={onSave} aria-label={draft.id ? '编辑收支' : '添加收支'}>
+    <form className="editor" data-update-editor onSubmit={onSave} aria-label={draft.id ? '编辑收支' : '添加收支'}>
       <fieldset disabled={busy}>
         <div className="form-pair">
           <label>类型
@@ -129,6 +131,8 @@ function App() {
   const [busy, setBusy] = useState(false)
   const [editingBaseline, setEditingBaseline] = useState(false)
   const [draft, setDraft] = useState<Draft>()
+  const saving = useRef(0)
+  const update = useAppUpdate(() => !saving.current && !document.querySelector('form[data-update-editor]'))
 
   async function load() {
     try {
@@ -180,6 +184,7 @@ function App() {
   }
 
   async function mutate(write: () => Promise<void>, onSuccess: () => void = () => {}) {
+    saving.current += 1
     setBusy(true)
     setFormError('')
     try {
@@ -190,7 +195,8 @@ function App() {
       setFormError(error instanceof Error ? error.message : '无法保存，请重试。')
       requestAnimationFrame(() => document.querySelector('.error')?.scrollIntoView({ block: 'nearest' }))
     } finally {
-      setBusy(false)
+      saving.current -= 1
+      setBusy(saving.current > 0)
     }
   }
 
@@ -369,6 +375,19 @@ function App() {
         <p>工资按各场所的结算周期汇总。已到账记录保留确认时的预计金额。</p>
         {payroll.length ? <PayrollRows {...work} payroll={payroll} receipts={receipts} yen={yen} /> : <p>暂无工资周期</p>}
       </details>}
+      <footer className="work-panel" aria-label="版本管理">
+        <p>当前运行版本 <strong>V{appVersion}</strong></p>
+        <div className="actions">
+          {update.supported && <button disabled={update.busy} onClick={() => void update.check()}>检查更新</button>}
+          {update.available && <button className="primary" disabled={update.busy} onClick={() => void update.apply()}>立即更新</button>}
+          {update.available && !update.deferred &&
+            <button disabled={update.busy} onClick={update.defer}>稍后更新</button>}
+        </div>
+        {update.available && !update.deferred && <p role="status">发现新版本 V{update.available.version}，已下载并校验。</p>}
+        {update.available && update.deferred && <p>待更新版本 V{update.available.version}</p>}
+        {update.busy && <p role="status">正在切换版本……</p>}
+        {update.message && <p role="status">{update.message}</p>}
+      </footer>
     </main>
   )
 }
