@@ -136,6 +136,7 @@ export function validateSnapshot(value: unknown): Snapshot {
     if (shift.premiums !== undefined) {
       const premium = object(shift.premiums)
       bool(premium.holidayStart); bool(premium.holidayNext)
+      if (premium.useTotalRest !== undefined) bool(premium.useTotalRest)
       for (const interval of list(premium.breaks)) {
         const breakTime = object(interval)
         str(breakTime.start); str(breakTime.end)

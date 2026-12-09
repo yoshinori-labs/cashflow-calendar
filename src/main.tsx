@@ -7,6 +7,7 @@ import type { Records } from './database'
 import { actualBalance, isCompleted, parseYen, summarize, validateBaseline, validateEntry } from './finance'
 import type { Baseline, CashEntry, Entry, EntryType } from './finance'
 import { buildPayroll, payrollEntries } from './payroll'
+import type { Shift } from './payroll'
 import { DayShifts, PayrollRows, WorkMonth, WorkSettings } from './work'
 import { appVersion, useAppUpdate } from './app-update'
 import { BackupPanel } from './backup-panel'
@@ -230,6 +231,13 @@ function App() {
   }
 
   const work = ledger && { records: ledger, today, busy, mutate }
+  const workplacesById = new Map(ledger?.workplaces.map(place => [place.id, place]))
+  const shiftsByDate = new Map<string, Shift[]>()
+  for (const shift of ledger?.shifts ?? []) {
+    const dayShifts = shiftsByDate.get(shift.date) ?? []
+    dayShifts.push(shift)
+    shiftsByDate.set(shift.date, dayShifts)
+  }
 
   return (
     <main>
@@ -290,15 +298,18 @@ function App() {
           {weekdays.map(label => <div className="weekday" key={label}>{label}</div>)}
           {monthGrid(month).map(date => {
             const totals = summarize(entriesByDate.get(date) ?? [], today)
-            const places = new Set(ledger?.shifts.filter(shift => shift.date === date).map(shift => shift.workplaceId))
+            const shifts = shiftsByDate.get(date)?.sort((a,b) => a.start.localeCompare(b.start)) ?? []
             return (
               <button key={date} className={date.startsWith(month) ? 'day' : 'day outside'}
                 aria-label={date} aria-pressed={date === selected}
+                aria-description={shifts.length ? shifts.map(shift =>
+                  `${workplacesById.get(shift.workplaceId)?.name ?? ''} ${shift.start}–${shift.end}`).join('，') : undefined}
                 aria-current={date === today ? 'date' : undefined} onClick={() => selectDate(date)}>
                 <span className="day-number">{Number(date.slice(-2))}</span>
-                {ledger?.workplaces.filter(place => places.has(place.id)).map(place =>
-                  <span key={place.id} className="day-work" title={place.name}>
-                    <i className="work-color" style={{background: place.color}} />{place.name}
+                {shifts.map(shift =>
+                  <span key={shift.id} className="day-work" title={workplacesById.get(shift.workplaceId)?.name}
+                    style={{borderColor: workplacesById.get(shift.workplaceId)?.color}}>
+                    <time>{shift.start}</time><span className="day-work-separator">–</span><time>{shift.end}</time>
                   </span>
                 )}
                 {types.map(type => {

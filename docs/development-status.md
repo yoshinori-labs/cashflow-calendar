@@ -1,6 +1,12 @@
 # 开发状态
 
-当前版本 V0.0.3.3，优先交付独立账本备份与恢复。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+当前版本 V0.0.3.4，单独交付排班界面简化。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+
+保留完整 JSON 备份、离线及 PWA 更新。Firebase 云同步仍作为下一阶段，待确认项目配置及规则。
+
+26 项自动化测试和生产构建通过。Chromium 与 WebKit 通过 V0.0.3.3 更新、多班次显示、排班增改、深夜工资及离线复开验证。测试宽度覆盖 320、375、390、430 和 820 CSS 像素。
+
+## V0.0.3.3 独立备份
 
 25 项自动化测试和生产构建通过。Chromium 和 WebKit 使用虚构账本验证了下载、全新会话恢复、损坏文件拒绝、重复导入和离线读取。Workout Log 默认分支没有发现 Firebase 配置或规则文件。云端迁移与同步待确认 Firebase 项目及安全规则。
 

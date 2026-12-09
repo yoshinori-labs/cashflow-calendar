@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import 'fake-indexeddb/auto'
 import { actualBalance } from '../src/finance.ts'
-import { buildPayroll, payrollEntries, prepareShifts, shiftPay } from '../src/payroll.ts'
+import { buildPayroll, editShiftTiming, payrollEntries, prepareShifts, shiftPay } from '../src/payroll.ts'
 import { readLedger, saveBaseline, saveReceipt, saveShifts, saveWorkplace } from '../src/database.ts'
 
 const rule = {kind:'hourly',rate:1200,transport:200,close:0,payOffset:1,payDay:25,rounding:'nearest'}
@@ -12,6 +12,24 @@ const shift = (start,end,change={}) => ({
 })
 const today = '2027-02-01'
 const workplace = {id:'w',name:'虚构场所',color:'#006041',active:true,start:'18:00',end:'02:00',rest:0,note:'',rule}
+
+test('simplified editing keeps historical fields and uses total rest when exact intervals no longer apply', () => {
+  const prior = shift('21:00','06:00',{
+    note:'历史备注', rule, rest:30,
+    premiums:{...options,holidayNext:true,breaks:[{start:'23:45',end:'00:15'}]},
+  })
+  assert.deepEqual(editShiftTiming(prior,'w',{start:'21:00',end:'06:00',rest:30}),prior)
+  const changed = editShiftTiming(prior,'w',{start:'21:00',end:'06:00',rest:60})
+  assert.equal(changed.note,prior.note)
+  assert.equal(changed.completed,prior.completed)
+  assert.equal(changed.rule,prior.rule)
+  assert.equal(changed.premiums.holidayNext,true)
+  assert.deepEqual(changed.premiums.breaks,prior.premiums.breaks)
+  assert.equal(changed.premiums.useTotalRest,true)
+  const [saved] = prepareShifts([changed],[prior],[workplace],today)
+  assert.equal(saved.rest,60)
+  assert.equal(shiftPay(saved,rule).breakdown.nightPremium,1800n)
+})
 
 test('counts Tokyo night minutes including 22:00 and excluding 05:00', () => {
   for (const [start,end,expected] of [

@@ -3,9 +3,9 @@ import type { FormEvent } from 'react'
 import { deleteShift, saveReceipt, saveShifts, saveWorkplace } from './database'
 import type { Records } from './database'
 import { parseYen } from './finance'
-import { payrollTitle, shiftMinutes, shiftPay } from './payroll'
+import { editShiftTiming, payrollTitle, shiftMinutes, shiftPay } from './payroll'
 import type { PayBreakdown, Payroll, Receipt, Rule, Shift, Workplace } from './payroll'
-import type { MinuteRange, PremiumInput } from './premiums'
+import type { MinuteRange } from './premiums'
 
 export type WorkProps = {
   records: Records
@@ -23,10 +23,11 @@ function PremiumDetails({ details, yen }: { details?: PayBreakdown; yen: Formatt
   if (!details) return <p>历史预计快照未记录普通、深夜时长及加成明细。</p>
   return <>
     <p>普通 {minuteLabel(details.ordinaryMinutes)} 分钟 · 深夜 {minuteLabel(details.nightMinutes)} 分钟</p>
-    <p>深夜加成 {yen.format(details.nightPremium)} · 法定休日加成 {yen.format(details.holidayPremium)}</p>
-    {details.uncertainBreaks && <p>估算：休息时段未明确。加成按可确定的最低分钟数计算，可补填休息起止时间。</p>}
+    <p>深夜加成 {yen.format(details.nightPremium)}
+      {details.holidayPremium > 0n && ` · 历史法定休日加成 ${yen.format(details.holidayPremium)}`}</p>
+    {details.uncertainBreaks && <p>估算：休息优先从深夜时段扣除，最多扣至该时段为零。</p>}
     {details.missingScheduled && <p>估算不完整：日薪缺少所定劳动时间，相关班次的法定加成暂未计入。</p>}
-    {details.legacy && <p>含旧规则班次，尚未采用新版法定加成。</p>}
+    {details.legacy && <p>旧排班按原规则计算。</p>}
   </>
 }
 
@@ -108,116 +109,64 @@ export function WorkSettings({ records, busy, mutate }: WorkProps) {
   </details>
 }
 
-type ShiftEditor = { source?: Shift; copy?: boolean; date: string }
+const restOptions = [0, 30, 45, 60]
 
-function ShiftForm({ editor, records, today, busy, mutate, close, yen }: WorkProps & {
-  editor: ShiftEditor; close: () => void; yen: Formatter
+function ShiftForm({ source, date, records, today, busy, mutate, close, yen }: WorkProps & {
+  source?: Shift; date: string; close: () => void; yen: Formatter
 }) {
-  const {source, copy, date} = editor
-  const places = records.workplaces.filter(place => {
-    if (!copy && source?.rule) return place.id === source.workplaceId
-    return place.active || (!copy && place.id === source?.workplaceId)
-  })
-  const initial = places.find(place => place.id === source?.workplaceId) ?? places[0]
+  const places = records.workplaces.filter(place =>
+    source?.rule ? place.id === source.workplaceId : place.active || place.id === source?.workplaceId)
+  const initial = places.find(place => place.id === source?.workplaceId) ?? (places.length === 1 ? places[0] : undefined)
   const [place, setPlace] = useState(initial)
-  const [hours, setHours] = useState({start: source?.start ?? initial?.start, end: source?.end ?? initial?.end, rest: source?.rest ?? initial?.rest})
-  const [dates, setDates] = useState([date])
-  const allPast = dates.every(value => value && value <= today)
-  const [completed, setCompleted] = useState(!copy && (source?.completed ?? false))
-  const editing = Boolean(source && !copy)
-  const locked = editing && records.receipts.some(receipt => receipt.expected.shiftIds.includes(source!.id))
-  const legacy = editing && !source?.premiums && !locked
-  const [accept, setAccept] = useState(false)
-  const [breaks, setBreaks] = useState(source?.premiums?.breaks ?? [])
-  const [scheduled, setScheduled] = useState(String(source?.premiums?.scheduledMinutes ?? ''))
-  const [holidays, setHolidays] = useState<Record<number, {start: boolean; next: boolean}>>(
-    !copy && source?.premiums ? {0: {start: source.premiums.holidayStart, next: source.premiums.holidayNext}} : {},
-  )
-  const rule = editing ? source?.rule ?? place?.rule : place?.rule
-  const crosses = Boolean(hours.start && hours.end && hours.end < hours.start && hours.end !== '00:00')
-  const premiumFor = (index: number): PremiumInput => ({
-    holidayStart: holidays[index]?.start ?? false, holidayNext: crosses && (holidays[index]?.next ?? false),
-    breaks, scheduledMinutes: rule?.kind === 'daily' && scheduled ? Number(scheduled) : undefined,
+  const [start, setStart] = useState(source?.start ?? initial?.start ?? '')
+  const [end, setEnd] = useState(source?.end ?? initial?.end ?? '')
+  const [rest, setRest] = useState(String(source?.rest ?? initial?.rest ?? ''))
+  const timing = {start, end, rest: rest === '' ? NaN : Number(rest)}
+  const draft = place && (source ? editShiftTiming(source, place.id, timing) : {
+    ...timing, id:'', workplaceId:place.id, date, completed:false, note:'',
+    premiums:{holidayStart:false, holidayNext:false, breaks:[]},
   })
-  const applyPremiums = !locked && (!legacy || accept)
   let preview: ReturnType<typeof shiftPay> | undefined
-  if (legacy && rule && hours.start && hours.end) {
-    try {
-      preview = shiftPay({
-        ...source!, start: hours.start, end: hours.end, rest: hours.rest ?? 0, premiums: premiumFor(0),
-      }, rule)
-    } catch {
-      // A partially filled break row cannot be previewed until both times are entered.
-    }
+  if (draft && place) {
+    try { preview = shiftPay(draft, place.rule) } catch { /* Partial or invalid input. */ }
   }
+
   function submit(event: FormEvent<HTMLFormElement>) {
-    const get = formData(event)
-    void mutate(() => saveShifts(dates.map((value, index) => ({
-      id: editing ? source!.id : id(), workplaceId: get('workplace'), date: value,
-      start: get('start'), end: get('end'), rest: hours.rest ?? 0, completed: allPast && completed, note: get('note'),
-      premiums: applyPremiums ? premiumFor(index) : source?.premiums,
-    })), today), close)
+    event.preventDefault()
+    if (draft && preview) void mutate(() => saveShifts([{...draft, id:source?.id ?? id()}], today), close)
   }
-  return <form className="editor" data-update-editor onSubmit={submit} aria-label={editing ? '编辑排班' : copy ? '复制排班' : '添加排班'}>
+
+  return <form className="editor shift-editor" data-update-editor onSubmit={submit} aria-label={source ? '编辑排班' : '添加排班'}>
     <fieldset disabled={busy}>
-      <div className="form-pair">
-        <label>打工场所<select name="workplace" value={place?.id ?? ''} required onChange={event => {
-          const next = places.find(item => item.id === event.target.value)!
-          setPlace(next)
-          setHours({start: next.start, end: next.end, rest: next.rest})
-          setBreaks([])
-          setScheduled('')
-          setHolidays({})
-        }}>{places.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        {dates.map((value, index) => <label key={index}>{index ? `工作日期 ${index + 1}` : '工作日期'}
-          <input type="date" required value={value} onChange={event => {
-            const day = event.target.value
-            setDates(dates.map((item, i) => i === index ? day : item))
-            setHolidays({...holidays, [index]: {start: false, next: false}})
-            if (day > today) setCompleted(false)
-          }} />
-        </label>)}
-        <label>上班时间<input name="start" type="time" value={hours.start} onChange={event => setHours({...hours, start: event.target.value})} required /></label>
-        <label>下班时间<input name="end" type="time" value={hours.end} onChange={event => setHours({...hours, end: event.target.value})} required /></label>
-        <label>休息（分钟）<input name="rest" type="number" min="0" step="1" value={hours.rest} disabled={applyPremiums && breaks.length > 0} onChange={event => setHours({...hours, rest: event.target.valueAsNumber || 0})} required /></label>
-        <label>排班状态<select value={allPast && completed ? 'done' : 'planned'} disabled={!allPast} onChange={event => setCompleted(event.target.value === 'done')}>
-          <option value="planned">计划中</option><option value="done">已完成</option>
-        </select></label>
-        <label>排班备注（选填）<input name="note" defaultValue={source?.note} /></label>
+      {places.length === 1 ? <p className="shift-place">{place?.name}</p> : <label>打工场所
+        <select value={place?.id ?? ''} required onChange={event => {
+          const choice = places.find(item => item.id === event.target.value)
+          setPlace(choice)
+          setStart(choice?.start ?? '')
+          setEnd(choice?.end ?? '')
+          setRest(choice ? String(choice.rest) : '')
+        }}>
+          <option value="" disabled>选择打工场所</option>
+          {places.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>}
+      <div className="shift-times">
+        <label>上班时间<input type="time" value={start} onChange={event => setStart(event.target.value)} required /></label>
+        <label>下班时间<input type="time" value={end} onChange={event => setEnd(event.target.value)} required /></label>
       </div>
-      {!locked && <>
-        <p>22:00–次日 05:00 自动计深夜加成。法定休日请按雇主规定逐日确认。</p>
-        {dates.map((value, index) => <div className="premium-date" key={index}>
-          {dates.length > 1 && <strong>{value || `工作日期 ${index + 1}`}</strong>}
-          <label><input type="checkbox" checked={holidays[index]?.start ?? false}
-            onChange={event => setHolidays({...holidays, [index]: {start: event.target.checked, next: holidays[index]?.next ?? false}})} /> 上班日法定休日出勤</label>
-          {crosses && <label><input type="checkbox" checked={holidays[index]?.next ?? false}
-            onChange={event => setHolidays({...holidays, [index]: {start: holidays[index]?.start ?? false, next: event.target.checked}})} /> 次日法定休日出勤</label>}
-        </div>)}
-        <div className="form-pair">
-          {breaks.map((interval, index) => <div className="break-times" key={index}>
-            <label>休息开始 {index + 1}<input type="time" value={interval.start} required={applyPremiums}
-              onChange={event => setBreaks(breaks.map((item, i) => i === index ? {...item, start: event.target.value} : item))} /></label>
-            <label>休息结束 {index + 1}<input type="time" value={interval.end} required={applyPremiums}
-              onChange={event => setBreaks(breaks.map((item, i) => i === index ? {...item, end: event.target.value} : item))} /></label>
-            <div className="actions"><button type="button" onClick={() => setBreaks(breaks.filter((_, i) => i !== index))}>移除休息时段 {index + 1}</button></div>
-          </div>)}
-          {rule?.kind === 'daily' && <label>所定劳动时间（分钟）<input type="number" min="1" max="1440" step="1"
-            value={scheduled} onChange={event => setScheduled(event.target.value)} /></label>}
-        </div>
-        <div className="actions"><button type="button" onClick={() => setBreaks([...breaks, {start:'', end:''}])}>添加休息时段</button></div>
-        {breaks.length > 0 && <p>采用新版计算时，以休息起止时间合计替代休息总分钟。</p>}
-        {legacy && <>
-          <p>旧预计 {yen.format(shiftPay(source!, records.workplaces.find(item => item.id === source!.workplaceId)!.rule).total)} · 新版预计 {preview ? yen.format(preview.total) : '请检查时段'}</p>
-          {preview && <PremiumDetails details={preview.breakdown} yen={yen} />}
-          <label><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} /> 确认采用新版法定加成</label>
-        </>}
-      </>}
-      <p>下班早于上班时按跨午夜班次计算，归入上班日期所属的工资周期。已到账班次移动日期后仍属于原到账记录。</p>
+      <label>休息（分钟）<input type="number" inputMode="numeric" min="0" step="1"
+        value={rest} onChange={event => setRest(event.target.value)} required /></label>
+      <div className="actions rest-options" aria-label="休息快捷选项">
+        {restOptions.map(minutes => <button key={minutes} type="button" aria-pressed={rest === String(minutes)}
+          onClick={() => setRest(String(minutes))}>{minutes} 分钟</button>)}
+      </div>
+      {preview ? <p aria-live="polite">工作 {preview.minutes} 分钟 · 预计 {yen.format(preview.total)}</p>
+        : place && start && end && rest !== '' && <p>上下班时间须不同，休息时间须小于班次时长。</p>}
+      {draft?.premiums?.useTotalRest && !source?.premiums?.useTotalRest &&
+        <p>本次改动按休息总时长估算，原休息时段保留。</p>}
+      {preview?.breakdown.missingScheduled && <p>缺少日薪换算工时，加成暂未计入。</p>}
       <div className="actions">
-        {!editing && <button type="button" onClick={() => setDates([...dates, ''])}>再选一天</button>}
-        {dates.length > 1 && <button type="button" onClick={() => setDates(dates.slice(0, -1))}>移除最后一天</button>}
-        <button className="primary">保存排班</button>
+        <button className="primary" disabled={!preview}>保存排班</button>
         <button type="button" onClick={close}>取消</button>
       </div>
     </fieldset>
@@ -225,30 +174,23 @@ function ShiftForm({ editor, records, today, busy, mutate, close, yen }: WorkPro
 }
 
 export function DayShifts({ date, yen, ...props }: WorkProps & { date: string; yen: Formatter }) {
-  const [editor, setEditor] = useState<ShiftEditor>()
-  const {records, mutate, today, busy} = props
-  const shifts = records.shifts.filter(shift => shift.date === date)
+  const [editor, setEditor] = useState<Shift | 'new'>()
+  const {records, mutate, busy} = props
+  const shifts = records.shifts.filter(shift => shift.date === date).sort((a,b) => a.start.localeCompare(b.start))
   const active = records.workplaces.some(place => place.active)
   return <section className="work-day" aria-label="当天排班">
-    <div className="actions"><button disabled={busy || !active} onClick={() => setEditor({date})}>添加排班</button></div>
+    <div className="actions"><button disabled={busy || !active} onClick={() => setEditor('new')}>添加排班</button></div>
     {!active && <p>启用打工场所后即可添加排班。</p>}
-    {editor && <ShiftForm key={(editor.source?.id ?? date) + String(editor.copy)} {...props} editor={editor} yen={yen} close={() => setEditor(undefined)} />}
+    {editor && <ShiftForm key={typeof editor === 'string' ? editor : editor.id} {...props} date={date}
+      source={typeof editor === 'string' ? undefined : editor} yen={yen} close={() => setEditor(undefined)} />}
     {!!shifts.length && <ul className="entries">{shifts.map(shift => {
       const place = records.workplaces.find(item => item.id === shift.workplaceId)!
       const pay = shiftPay(shift, place.rule)
-      const canRecalculate = !shift.premiums && !records.receipts.some(receipt => receipt.expected.shiftIds.includes(shift.id))
       return <li key={shift.id}>
         <div className="entry-heading"><h3><i className="work-color" style={{background: place.color}} /> {place.name}</h3><strong>{yen.format(pay.total)}</strong></div>
-        <p>{shift.start}–{shift.end}{shift.end < shift.start && '（次日）'} · {shift.completed ? '已完成' : '计划中'}</p>
-        <p>工作 {pay.minutes} 分钟 · 基础 {yen.format(pay.base)} · 交通 {yen.format(pay.transport)}</p>
-        <PremiumDetails details={pay.breakdown} yen={yen} />
-        {shift.note && <p>{shift.note}</p>}
+        <p>{shift.start}–{shift.end}{shift.end < shift.start && '（次日）'} · 工作 {pay.minutes} 分钟</p>
         <div className="actions">
-          <button disabled={busy} onClick={() => setEditor({source: shift, date})}>{canRecalculate ? '编辑或重算排班' : '编辑排班'}</button>
-          <button disabled={busy || !place.active} onClick={() => setEditor({source: shift, copy: true, date: ''})}>复制到其他日期</button>
-          {date <= today && <button disabled={busy} onClick={() => void mutate(() => saveShifts([{...shift, completed: !shift.completed}], today))}>
-            {shift.completed ? '改为计划中' : '完成排班'}
-          </button>}
+          <button disabled={busy} onClick={() => setEditor(shift)}>编辑排班</button>
           <button className="danger" disabled={busy} onClick={() => {
             if (window.confirm('删除此排班？未到账工资将重新计算。')) void mutate(() => deleteShift(shift.id), () => setEditor(undefined))
           }}>删除排班</button>
@@ -292,10 +234,8 @@ export function PayrollRows({ payroll, receipts, yen, ...props }: WorkProps & {
     return <li key={row.id}>
       <div className="entry-heading"><h3>{payrollTitle(row)}</h3><strong className="income">+{yen.format(receipt?.amount ?? row.total)}</strong></div>
       <p>结算周期 {row.start} 至 {row.end}</p>
-      <p>计划 {row.plannedDays} 天 · 完成 {row.completedDays} 天 · 工作 {row.minutes} 分钟</p>
-      <p>基础 {yen.format(row.base)} · 交通 {yen.format(row.transport)} · 已完成报酬 {yen.format(row.completedPay)}</p>
+      <p>工作 {row.minutes} 分钟 · 基础 {yen.format(row.base)} · 交通 {yen.format(row.transport)}</p>
       <PremiumDetails details={row.breakdown} yen={yen} />
-      {!receipt && row.breakdown?.legacy && <p>旧班按原金额汇总。可回到工作日期预览重算，再确认采用新版。</p>}
       <p>预计 {yen.format(row.total)} · 发薪日 {row.payDate} · {receipt ? `已到账 ${receipt.date}` : '未到账'}</p>
       {receipt && <p>到账差额 {yen.format(BigInt(receipt.amount) - row.total)}{receipt.note && ` · ${receipt.note}`}</p>}
       {editing === row.id

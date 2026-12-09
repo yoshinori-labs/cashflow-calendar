@@ -2,6 +2,7 @@ export type PremiumInput = {
   holidayStart: boolean
   holidayNext: boolean
   breaks: { start: string; end: string }[]
+  useTotalRest?: boolean
   scheduledMinutes?: number
 }
 export type MinuteRange = { min: number; max: number }
@@ -21,7 +22,8 @@ export function workBreakdown(shift: {
   start: string; end: string; rest: number; premiums?: PremiumInput
 }) {
   const {start, end} = shiftTiming(shift.start, shift.end)
-  const breaks = (shift.premiums?.breaks ?? []).map(interval => {
+  const recorded = shift.premiums?.useTotalRest ? [] : shift.premiums?.breaks ?? []
+  const breaks = recorded.map(interval => {
     let from = clockMinute(interval.start)
     let to = clockMinute(interval.end)
     if (from < start) from += 1440

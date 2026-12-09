@@ -37,6 +37,20 @@ export type Receipt = {
   id: string; expected: Payroll; amount: number; date: string; note: string
 }
 
+export function editShiftTiming(
+  source: Shift, workplaceId: string, timing: Pick<Shift, 'start' | 'end' | 'rest'>,
+): Shift {
+  const draft = {...source, ...timing, workplaceId}
+  if (!source.premiums?.breaks.length || source.premiums.useTotalRest) return draft
+  if (timing.rest === source.rest) {
+    try {
+      workBreakdown(draft)
+      return draft
+    } catch { /* The previous break times no longer fit the revised shift. */ }
+  }
+  return {...draft, premiums:{...source.premiums, useTotalRest:true}}
+}
+
 export function shiftMinutes({start, end, rest}: Pick<Shift, 'start' | 'end' | 'rest'>) {
   const timing = shiftTiming(start, end)
   const elapsed = timing.end - timing.start
