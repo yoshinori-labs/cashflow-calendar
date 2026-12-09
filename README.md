@@ -1,10 +1,16 @@
 # Cashflow Calendar
 
-现金流日历是一款面向 iPhone 和电脑浏览器的本地现金流应用。V0.0.3.2 新增日本深夜和法定休日工资加成估算。
+现金流日历是一款面向 iPhone 和电脑浏览器的本地现金流应用。V0.0.3.3 支持完整账本 JSON 备份和恢复。
 
 [打开正式版](https://yoshinori-labs.github.io/cashflow-calendar/)
 
 如果旧页面仍然空白，请联网后[打开恢复入口](https://yoshinori-labs.github.io/cashflow-calendar/index.html?cashflow-retry=1)，再重新打开正式版。此操作保留浏览器中的财务记录。
+
+## 备份与恢复
+
+在首页底部选择「导出备份」，再下载 JSON 或用分享菜单存到“文件”或 iCloud Drive。备份包含账本信息，请保管在可信位置。换设备或重新安装后，选择「从备份恢复」，核对备份和本地的记录数量及日期范围，明确确认整体替换。预计工资会从排班重新计算，已到账工资保留原快照。
+
+此版本仍使用本地账本。跨设备恢复依赖你保存的备份文件。
 
 ## PWA 更新
 

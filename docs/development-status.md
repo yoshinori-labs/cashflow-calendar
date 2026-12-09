@@ -1,6 +1,10 @@
 # 开发状态
 
-当前版本 V0.0.3.2，新增日本深夜及法定休日工资加成。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+当前版本 V0.0.3.3，优先交付独立账本备份与恢复。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+
+25 项自动化测试和生产构建通过。Chromium 和 WebKit 使用虚构账本验证了下载、全新会话恢复、损坏文件拒绝、重复导入和离线读取。Workout Log 默认分支没有发现 Firebase 配置或规则文件。云端迁移与同步待确认 Firebase 项目及安全规则。
+
+## V0.0.3.2 工资加成
 
 新增排班默认按新版估算。旧的未到账班次可预览并确认重算，已到账工资保留原快照。[规则及官方来源](requirements.md#日本法定工资加成)
 

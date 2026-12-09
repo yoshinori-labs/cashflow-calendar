@@ -79,3 +79,6 @@ button:disabled { cursor: default; opacity: .65; }
 .premium-date { display: grid; gap: .35rem; margin: .65rem 0; }
 .premium-date input, .editor input[type="checkbox"] { accent-color: #006047; }
 .break-times { display: grid; gap: .4rem; }
+.backup-summary { padding-inline-start: 1.35rem; }
+.backup-share { margin-inline-start: .65rem; }
+[data-backup-form] input[type="file"] { display: block; max-width: 100%; margin-top: .5rem; }

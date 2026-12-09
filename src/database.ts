@@ -2,6 +2,8 @@ import type { Baseline, Entry, Ledger } from './finance'
 import { validateDate } from './finance.ts'
 import { buildPayroll, prepareShifts, validateWorkplace } from './payroll.ts'
 import type { Payroll, Receipt, Shift, Workplace } from './payroll'
+import { backupStores, canonical, validateSnapshot } from './backup.ts'
+import type { Snapshot } from './backup'
 
 const workStores = ['workplaces', 'shifts', 'receipts']
 export type Records = Ledger & { workplaces: Workplace[]; shifts: Shift[]; receipts: Receipt[] }
@@ -68,6 +70,52 @@ export function readLedger(): Promise<Records> {
       baseline: baseline.result as Baseline | undefined, entries: entries.result as Entry[],
       workplaces: workplaces.result as Workplace[], shifts: shifts.result as Shift[], receipts: receipts.result as Receipt[],
     })
+  })
+}
+
+function readSnapshotRequests(transaction: IDBTransaction) {
+  const settings = transaction.objectStore('preferences')
+  const keys = settings.getAllKeys()
+  const preferences = settings.getAll()
+  const entries = transaction.objectStore('entries').getAll()
+  const workplaces = transaction.objectStore('workplaces').getAll()
+  const shifts = transaction.objectStore('shifts').getAll()
+  const receipts = transaction.objectStore('receipts').getAll()
+  return {
+    last: receipts,
+    snapshot: (): Snapshot => ({
+      preferences: keys.result.map((key, index) => [key as string, preferences.result[index]]),
+      entries: entries.result, workplaces: workplaces.result, shifts: shifts.result, receipts: receipts.result,
+    }),
+  }
+}
+
+export function readSnapshot(): Promise<Snapshot> {
+  return transact([...backupStores], 'readonly', transaction => readSnapshotRequests(transaction).snapshot)
+}
+
+export function restoreSnapshot(snapshot: Snapshot, previous: Snapshot): Promise<void> {
+  const incoming = validateSnapshot(snapshot)
+  const expected = canonical(previous)
+  return transact([...backupStores], 'readwrite', (transaction, abort) => {
+    const read = readSnapshotRequests(transaction)
+    read.last.onsuccess = () => {
+      try {
+        if (canonical(read.snapshot()) !== expected) {
+          throw new Error('本地账本在预览后发生变化，请重新选择备份文件。')
+        }
+        for (const name of backupStores) {
+          const store = transaction.objectStore(name)
+          store.clear()
+          if (name === 'preferences') {
+            for (const [key, value] of incoming.preferences) store.add(value, key)
+          } else {
+            for (const row of incoming[name]) store.add(row)
+          }
+        }
+      } catch (error) { abort(error) }
+    }
+    return () => undefined
   })
 }
 

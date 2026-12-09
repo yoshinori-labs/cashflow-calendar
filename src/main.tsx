@@ -9,6 +9,7 @@ import type { Baseline, CashEntry, Entry, EntryType } from './finance'
 import { buildPayroll, payrollEntries } from './payroll'
 import { DayShifts, PayrollRows, WorkMonth, WorkSettings } from './work'
 import { appVersion, useAppUpdate } from './app-update'
+import { BackupPanel } from './backup-panel'
 import './style.css'
 
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -375,6 +376,8 @@ function App() {
         <p>工资按各场所的结算周期汇总。已到账记录保留确认时的预计金额。</p>
         {payroll.length ? <PayrollRows {...work} payroll={payroll} receipts={receipts} yen={yen} /> : <p>暂无工资周期</p>}
       </details>}
+      {ledger && <BackupPanel busy={busy} mutate={mutate}
+        canRestore={() => !saving.current && !document.querySelector('form[data-update-editor]:not([data-backup-form])')} />}
       <footer className="work-panel" aria-label="版本管理">
         <p>当前运行版本 <strong>V{appVersion}</strong></p>
         <div className="actions">
