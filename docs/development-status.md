@@ -1,6 +1,8 @@
 # 开发状态
 
-当前版本 V0.0.3.4，单独交付排班界面简化。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+当前版本 V0.0.3.5，月历逐笔显示上下班时间和休息分钟。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+
+## V0.0.3.4 排班界面简化
 
 保留完整 JSON 备份、离线及 PWA 更新。Firebase 云同步仍作为下一阶段，待确认项目配置及规则。
 

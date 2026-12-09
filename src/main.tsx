@@ -303,13 +303,14 @@ function App() {
               <button key={date} className={date.startsWith(month) ? 'day' : 'day outside'}
                 aria-label={date} aria-pressed={date === selected}
                 aria-description={shifts.length ? shifts.map(shift =>
-                  `${workplacesById.get(shift.workplaceId)?.name ?? ''} ${shift.start}–${shift.end}`).join('，') : undefined}
+                  `${workplacesById.get(shift.workplaceId)?.name ?? ''} ${shift.start}–${shift.end}，休息 ${shift.rest} 分钟`).join('；') : undefined}
                 aria-current={date === today ? 'date' : undefined} onClick={() => selectDate(date)}>
                 <span className="day-number">{Number(date.slice(-2))}</span>
                 {shifts.map(shift =>
                   <span key={shift.id} className="day-work" title={workplacesById.get(shift.workplaceId)?.name}
                     style={{borderColor: workplacesById.get(shift.workplaceId)?.color}}>
                     <time>{shift.start}</time><span className="day-work-separator">–</span><time>{shift.end}</time>
+                    <span className="day-work-rest">休 {shift.rest} 分</span>
                   </span>
                 )}
                 {types.map(type => {

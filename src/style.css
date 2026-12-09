@@ -74,6 +74,7 @@ button:disabled { cursor: default; opacity: .65; }
 .work-day { margin: .65rem 0; }
 .work-color { display: inline-block; width: .52rem; height: .52rem; border-radius: 50%; flex: none; }
 .day-work { display: block; max-width: 100%; border-inline-start: 3px solid #006047; padding-inline: .16rem; margin: .1rem 0; font-size: .69rem; line-height: 1.16; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.day-work-rest { display: block; color: #42665e; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 680px) {
   .day-work time { display: block; }
   .day-work-separator { display: none; }
