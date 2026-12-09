@@ -1,8 +1,14 @@
 import type { Baseline, Entry, Ledger } from './finance'
+import { validateDate } from './finance.ts'
+import { buildPayroll, prepareShifts, validateWorkplace } from './payroll.ts'
+import type { Payroll, Receipt, Shift, Workplace } from './payroll'
+
+const workStores = ['workplaces', 'shifts', 'receipts']
+export type Records = Ledger & { workplaces: Workplace[]; shifts: Shift[]; receipts: Receipt[] }
 
 export function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('cashflow-calendar', 2)
+    const request = indexedDB.open('cashflow-calendar', 3)
     let abandoned = false
     function fail(error: unknown) {
       clearTimeout(timeout)
@@ -14,6 +20,9 @@ export function openDatabase(): Promise<IDBDatabase> {
       const db = request.result
       if (event.oldVersion < 1) db.createObjectStore('preferences')
       if (event.oldVersion < 2) db.createObjectStore('entries', { keyPath: 'id' })
+      if (event.oldVersion < 3) {
+        for (const name of workStores) db.createObjectStore(name, { keyPath: 'id' })
+      }
     }
     request.onblocked = () => fail(new Error('请关闭其他现金流日历页面，然后重试。'))
     request.onsuccess = () => {
@@ -30,14 +39,17 @@ export function openDatabase(): Promise<IDBDatabase> {
 async function transact<T>(
   stores: string[],
   mode: IDBTransactionMode,
-  start: (transaction: IDBTransaction) => () => T,
+  start: (transaction: IDBTransaction, abort: (error: unknown) => void) => () => T,
 ): Promise<T> {
   const db = await openDatabase()
   try {
     return await new Promise<T>((resolve, reject) => {
       const transaction = db.transaction(stores, mode)
       transaction.onabort = () => reject(transaction.error ?? new Error('本地数据库事务已中止。'))
-      const result = start(transaction)
+      const result = start(transaction, error => {
+        reject(error)
+        transaction.abort()
+      })
       transaction.oncomplete = () => resolve(result())
     })
   } finally {
@@ -45,11 +57,17 @@ async function transact<T>(
   }
 }
 
-export function readLedger(): Promise<Ledger> {
-  return transact(['preferences', 'entries'], 'readonly', transaction => {
+export function readLedger(): Promise<Records> {
+  return transact(['preferences', 'entries', ...workStores], 'readonly', transaction => {
     const baseline = transaction.objectStore('preferences').get('baseline')
     const entries = transaction.objectStore('entries').getAll()
-    return () => ({ baseline: baseline.result as Baseline | undefined, entries: entries.result as Entry[] })
+    const workplaces = transaction.objectStore('workplaces').getAll()
+    const shifts = transaction.objectStore('shifts').getAll()
+    const receipts = transaction.objectStore('receipts').getAll()
+    return () => ({
+      baseline: baseline.result as Baseline | undefined, entries: entries.result as Entry[],
+      workplaces: workplaces.result as Workplace[], shifts: shifts.result as Shift[], receipts: receipts.result as Receipt[],
+    })
   })
 }
 
@@ -70,6 +88,62 @@ export function saveEntry(entry: Entry): Promise<void> {
 export function deleteEntry(id: string): Promise<void> {
   return transact(['entries'], 'readwrite', transaction => {
     transaction.objectStore('entries').delete(id)
+    return () => undefined
+  })
+}
+
+export function saveWorkplace(workplace: Workplace): Promise<void> {
+  return transact(['workplaces'], 'readwrite', transaction => {
+    transaction.objectStore('workplaces').put(validateWorkplace(workplace))
+    return () => undefined
+  })
+}
+
+export function saveShifts(drafts: Shift[], today: string): Promise<void> {
+  return transact(['workplaces', 'shifts'], 'readwrite', (transaction, abort) => {
+    const store = transaction.objectStore('shifts')
+    const workplaces = transaction.objectStore('workplaces').getAll()
+    const existing = store.getAll()
+    existing.onsuccess = () => {
+      try {
+        for (const shift of prepareShifts(drafts, existing.result, workplaces.result, today)) store.put(shift)
+      } catch (error) { abort(error) }
+    }
+    return () => undefined
+  })
+}
+
+export function deleteShift(id: string): Promise<void> {
+  return transact(['shifts'], 'readwrite', transaction => {
+    transaction.objectStore('shifts').delete(id)
+    return () => undefined
+  })
+}
+
+export function saveReceipt(
+  expected: Payroll, change: Omit<Receipt, 'id' | 'expected'>, today: string, correction: boolean,
+): Promise<void> {
+  return transact(workStores, 'readwrite', (transaction, abort) => {
+    const store = transaction.objectStore('receipts')
+    const workplaces = transaction.objectStore('workplaces').getAll()
+    const shifts = transaction.objectStore('shifts').getAll()
+    const saved = store.getAll()
+    saved.onsuccess = () => {
+      try {
+        validateDate(change.date)
+        if (change.date > today || !Number.isSafeInteger(change.amount) || change.amount < 0) {
+          throw new Error('到账日期不能在未来，金额须为非负整数日元。')
+        }
+        const receipts = saved.result as Receipt[]
+        const existing = receipts.find(receipt => receipt.id === expected.id)
+        const current = existing?.expected ?? buildPayroll(workplaces.result, shifts.result, receipts).find(row => row.id === expected.id)
+        if (Boolean(existing) !== correction || !current || current.total !== expected.total ||
+            current.payDate !== expected.payDate || current.shiftIds.join() !== expected.shiftIds.join()) {
+          throw new Error('工资记录已变化，请刷新并重新核对后提交。')
+        }
+        store.put({ ...change, note: change.note.trim(), id: current.id, expected: current })
+      } catch (error) { abort(error) }
+    }
     return () => undefined
   })
 }

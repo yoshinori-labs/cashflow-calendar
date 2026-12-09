@@ -3,8 +3,11 @@ import type { FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { monthGrid, moveMonth, tokyoToday } from './calendar'
 import { deleteEntry, readLedger, saveBaseline, saveEntry } from './database'
+import type { Records } from './database'
 import { actualBalance, isCompleted, parseYen, summarize, validateBaseline, validateEntry } from './finance'
-import type { Baseline, Entry, EntryType, Ledger } from './finance'
+import type { Baseline, CashEntry, Entry, EntryType } from './finance'
+import { buildPayroll, payrollEntries } from './payroll'
+import { DayShifts, PayrollRows, WorkMonth, WorkSettings } from './work'
 import './style.css'
 
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -120,7 +123,7 @@ function App() {
   const [today, setToday] = useState(tokyoToday)
   const [selected, setSelected] = useState(today)
   const [month, setMonth] = useState(() => selected.slice(0, 7))
-  const [ledger, setLedger] = useState<Ledger>()
+  const [ledger, setLedger] = useState<Records>()
   const [loadError, setLoadError] = useState('')
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -149,15 +152,22 @@ function App() {
   }, [])
 
   const [year, monthNumber] = month.split('-')
-  const entriesByDate = new Map<string, Entry[]>()
-  for (const entry of ledger?.entries ?? []) {
+  const receipts = ledger?.receipts ?? []
+  const projected = ledger ? buildPayroll(ledger.workplaces, ledger.shifts, receipts) : []
+  const paid = new Map(receipts.map(receipt => [receipt.id, receipt]))
+  const payroll = [...projected.filter(row => !paid.has(row.id)), ...receipts.map(receipt => receipt.expected)]
+    .sort((a, b) => b.end.localeCompare(a.end))
+  const dailyPayroll = payroll.filter(row => (paid.get(row.id)?.date ?? row.payDate) === selected)
+  const entries = [...(ledger?.entries ?? []), ...payrollEntries(projected, receipts)]
+  const entriesByDate = new Map<string, CashEntry[]>()
+  for (const entry of entries) {
     const entries = entriesByDate.get(entry.date) ?? []
     entries.push(entry)
     entriesByDate.set(entry.date, entries)
   }
-  const dayEntries = entriesByDate.get(selected) ?? []
-  const monthly = summarize(ledger?.entries.filter(entry => entry.date.startsWith(month)) ?? [], today)
-  const balance = ledger && actualBalance(ledger, today)
+  const dayEntries = ledger?.entries.filter(entry => entry.date === selected) ?? []
+  const monthly = summarize(entries.filter(entry => entry.date.startsWith(month)), today)
+  const balance = ledger && actualBalance({baseline: ledger.baseline, entries}, today)
   const showBaseline = ledger && (!ledger.baseline || editingBaseline)
 
   function selectDate(date: string) {
@@ -211,6 +221,8 @@ function App() {
   function toggle(entry: Entry) {
     void mutate(() => saveEntry(validateEntry({ ...entry, completed: !isCompleted(entry, tokyoToday()) }, tokyoToday())))
   }
+
+  const work = ledger && { records: ledger, today, busy, mutate }
 
   return (
     <main>
@@ -266,15 +278,22 @@ function App() {
             )))}
           </dl>
         )}
+        {ledger && <WorkMonth records={ledger} month={month} yen={yen} />}
         <div className="grid">
           {weekdays.map(label => <div className="weekday" key={label}>{label}</div>)}
           {monthGrid(month).map(date => {
             const totals = summarize(entriesByDate.get(date) ?? [], today)
+            const places = new Set(ledger?.shifts.filter(shift => shift.date === date).map(shift => shift.workplaceId))
             return (
               <button key={date} className={date.startsWith(month) ? 'day' : 'day outside'}
                 aria-label={date} aria-pressed={date === selected}
                 aria-current={date === today ? 'date' : undefined} onClick={() => selectDate(date)}>
                 <span className="day-number">{Number(date.slice(-2))}</span>
+                {ledger?.workplaces.filter(place => places.has(place.id)).map(place =>
+                  <span key={place.id} className="day-work" title={place.name}>
+                    <i className="work-color" style={{background: place.color}} />{place.name}
+                  </span>
+                )}
                 {types.map(type => {
                   const done = totals.completed[type.key]
                   const pending = totals.pending[type.key]
@@ -302,9 +321,12 @@ function App() {
           <button className="primary" disabled={!ledger || busy}
             onClick={() => { setDraft(newEntry(selected)); setFormError('') }}>添加收支</button>
         </div>
+        {work && <DayShifts key={selected} {...work} date={selected} yen={yen} />}
         {draft && <EntryForm draft={draft} today={today} busy={busy} onChange={setDraft} onSave={submitEntry}
           onCancel={() => { setDraft(undefined); setFormError('') }} />}
-        {ledger && !dayEntries.length && !draft && <p>暂无事项</p>}
+        {ledger && !dayEntries.length && !dailyPayroll.length && !ledger.shifts.some(shift => shift.date === selected) && !draft && <p>暂无事项</p>}
+        {work && dailyPayroll.length > 0 &&
+          <PayrollRows key={selected} {...work} payroll={dailyPayroll} receipts={receipts} yen={yen} />}
         {dayEntries.length > 0 && (
           <ul className="entries">
             {dayEntries.map(entry => {
@@ -341,6 +363,12 @@ function App() {
           </ul>
         )}
       </section>
+      {work && <WorkSettings {...work} />}
+      {work && <details className="work-panel">
+        <summary>工资结算</summary>
+        <p>工资按各场所的结算周期汇总。已到账记录保留确认时的预计金额。</p>
+        {payroll.length ? <PayrollRows {...work} payroll={payroll} receipts={receipts} yen={yen} /> : <p>暂无工资周期</p>}
+      </details>}
     </main>
   )
 }

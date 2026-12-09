@@ -21,7 +21,7 @@ test('leap February starts on Monday and fills six weeks', () => {
 })
 test('creates the IndexedDB schema and reopens it', async () => {
   const first = await openDatabase()
-  assert.equal(first.version, 2)
+  assert.equal(first.version, 3)
   assert.ok(first.objectStoreNames.contains('preferences'))
   assert.ok(first.objectStoreNames.contains('entries'))
   first.close()

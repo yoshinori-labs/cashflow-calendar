@@ -4,7 +4,7 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 
 const scope = 'https://example.test/cashflow-calendar/'
-const version = '0.0.2.1'
+const version = '0.0.3'
 const cacheName = `cashflow-calendar-shell-${version}`
 const js = scope + 'assets/main-a.js'
 const css = scope + 'assets/main-a.css'
@@ -87,7 +87,7 @@ test('repairs poisoned shell online and serves the verified files offline', asyn
 test('cleans only named obsolete calendar caches and ignores sibling project requests', async () => {
   const site = fixture()
   await site.event('install')
-  for (const name of ['cashflow-calendar-shell-v1', 'cashflow-calendar-shell-0.0.2', 'workout-log-shell']) {
+  for (const name of ['cashflow-calendar-shell-v1', 'cashflow-calendar-shell-0.0.2', 'cashflow-calendar-shell-0.0.2.1', 'workout-log-shell']) {
     await site.caches.open(name)
   }
   await site.event('activate')

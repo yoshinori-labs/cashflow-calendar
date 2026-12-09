@@ -1,6 +1,6 @@
 {
   "name": "cashflow-calendar",
-  "version": "0.0.2+fix.1",
+  "version": "0.0.3",
   "private": true,
   "type": "module",
   "scripts": {

@@ -10,8 +10,9 @@ export type Entry = {
   note: string
 }
 export type Ledger = { baseline?: Baseline; entries: Entry[] }
+export type CashEntry = Omit<Entry, 'amount'> & { amount: number | bigint }
 
-function validateDate(date: string) {
+export function validateDate(date: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith('0000')) {
     throw new Error('请输入有效的日期。')
   }
@@ -46,11 +47,11 @@ export function validateEntry(entry: Entry, today: string): Entry {
   return { ...entry, title, note: entry.note.trim() }
 }
 
-export function isCompleted(entry: Entry, today: string): boolean {
+export function isCompleted(entry: CashEntry, today: string): boolean {
   return entry.completed && entry.date <= today
 }
 
-export function actualBalance({ baseline, entries }: Ledger, today: string): bigint | undefined {
+export function actualBalance({ baseline, entries }: { baseline?: Baseline; entries: CashEntry[] }, today: string): bigint | undefined {
   if (!baseline) return undefined
   let balance = BigInt(baseline.amount)
   for (const entry of entries) {
@@ -62,7 +63,7 @@ export function actualBalance({ baseline, entries }: Ledger, today: string): big
   return balance
 }
 
-export function summarize(entries: Entry[], today: string) {
+export function summarize(entries: CashEntry[], today: string) {
   const totals = {
     completed: { income: 0n, expense: 0n },
     pending: { income: 0n, expense: 0n },

@@ -1,10 +1,10 @@
 // Cache only a complete app shell whose HTML and assets belong to this release.
-const version = '0.0.2.1'
+const version = '0.0.3'
 const cacheName = `cashflow-calendar-shell-${version}`
 const scope = self.registration.scope
 const scopePath = new URL(scope).pathname
 const assetBase = new URL('assets/', scope).href
-const obsoleteCaches = ['cashflow-calendar-shell-v1', 'cashflow-calendar-shell-0.0.2']
+const obsoleteCaches = ['cashflow-calendar-shell-v1', 'cashflow-calendar-shell-0.0.2', 'cashflow-calendar-shell-0.0.2.1']
 
 function isAssetResponse(url, response) {
   if (!response?.ok || response.redirected) return false

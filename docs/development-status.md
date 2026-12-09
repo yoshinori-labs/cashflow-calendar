@@ -1,12 +1,15 @@
 # 开发状态
 
-当前版本 V0.0.2.1，修复缓存冲突可能造成的白屏。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+当前版本 V0.0.3，合并原 V0.0.3 排班管理及 V0.0.4 工资自动结算范围。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+
+已加入场所设置、手动班次、工资周期、预计收入和到账更正。数据迁移保留原余额及手动收支。后续功能按路线图推进。
 
 ## V0.0.2.1 故障排查
 
 - 全新的 Chromium 和 WebKit 会话可直接渲染 V0.0.2 正式站点。给 V0.0.2 缓存注入返回 HTML 的模块响应后，两个浏览器均复现 HTTP 200 但 React 未挂载的白屏。用户设备上的触发原因尚待确认。
 - Service Worker 校验缓存 HTML 的版本和必需资源的 MIME。只有完整的新版本才会接管。缓存损坏时重新抓取，离线时提供恢复提示。只移除两个明确列出的旧现金流日历缓存。
-- 启动提示独立于 React。数据库升级沿用现有版本 2，财务记录仍保存在 IndexedDB。iPhone Safari 主屏幕安装实例的更新待真机确认。
+- 启动提示独立于 React。V0.0.2.1 沿用数据库版本 2。
+- 用户于 2026-12-06（东京时间）确认 Windows 浏览器及 iPhone Safari 正常打开，初始余额、收入和支出录入、状态切换后的余额及刷新保留通过。iPhone 主屏幕安装、启动及飞行模式启动通过。
 
 ## V0.0.2 验收
 
@@ -14,8 +17,6 @@
 - Chrome 移动端自动化验证余额设置及编辑、收支增删改和状态切换、未来日期限制、跨年统计、月份切换及刷新恢复。布局覆盖 320、375、390、430 CSS 像素。
 - 在同一浏览器、同一站点路径上从 V0.0.1 切换至 V0.0.2，实际验证 `preferences` 的旧值保留、`entries` 创建、旧应用缓存清理，以及离线重新打开后余额和收支记录仍可读取。
 - iPhone Safari 真机安装及版本更新待验收。
-
-下一版按路线图建立打工场所、手动排班和工资规则的数据结构及界面。
 
 ## V0.0.1 正式发布
 

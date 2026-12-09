@@ -68,10 +68,10 @@ test('preserves V0.0.1 preferences and persists baseline and editable entries ac
   oldDb.close()
 
   const db = await openDatabase()
-  assert.equal(db.version, 2)
+  assert.equal(db.version, 3)
   assert.equal(await requestResult(db.transaction('preferences').objectStore('preferences').get('fixture')), 'legacy')
   db.close()
-  assert.deepEqual(await readLedger(), { baseline: undefined, entries: [] })
+  assert.deepEqual(await readLedger(), { baseline: undefined, entries: [], workplaces: [], shifts: [], receipts: [] })
 
   await saveBaseline(baseline)
   await saveEntry(entry('manual', { completed: false }))
