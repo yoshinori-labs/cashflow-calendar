@@ -76,3 +76,6 @@ button:disabled { cursor: default; opacity: .65; }
 .day-work { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .68rem; }
 .day-work .work-color { width: .38rem; height: .38rem; margin-right: .13rem; }
 .work-month { color: #42665e; font-size: .875rem; padding: 0 .85rem; margin: 0 0 .75rem; overflow-wrap: anywhere; }
+.premium-date { display: grid; gap: .35rem; margin: .65rem 0; }
+.premium-date input, .editor input[type="checkbox"] { accent-color: #006047; }
+.break-times { display: grid; gap: .4rem; }

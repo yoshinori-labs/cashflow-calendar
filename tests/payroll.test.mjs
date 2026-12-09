@@ -15,7 +15,8 @@ const shift = (id, extra={}) => ({
 })
 
 test('calculates overnight paid minutes, daily pay, transport and all integer rounding modes', () => {
-  assert.deepEqual(shiftPay(shift('night'), rule), {minutes:420, base:9100n, transport:200n, total:9300n})
+  const {minutes, base, transport, total} = shiftPay(shift('night'), rule)
+  assert.deepEqual({minutes, base, transport, total}, {minutes:420, base:9100n, transport:200n, total:9300n})
   assert.equal(shiftPay(shift('day'), b.rule).total, 8200n)
   const minute = shift('minute', {start:'09:00', end:'09:01', rest:0})
   assert.equal(shiftPay(minute, {...rule, rounding:'down'}).base, 21n)

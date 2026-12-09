@@ -100,12 +100,17 @@ export function saveWorkplace(workplace: Workplace): Promise<void> {
 }
 
 export function saveShifts(drafts: Shift[], today: string): Promise<void> {
-  return transact(['workplaces', 'shifts'], 'readwrite', (transaction, abort) => {
+  return transact(workStores, 'readwrite', (transaction, abort) => {
     const store = transaction.objectStore('shifts')
     const workplaces = transaction.objectStore('workplaces').getAll()
     const existing = store.getAll()
-    existing.onsuccess = () => {
+    const receipts = transaction.objectStore('receipts').getAll()
+    receipts.onsuccess = () => {
       try {
+        const paid = new Set((receipts.result as Receipt[]).flatMap(receipt => receipt.expected.shiftIds))
+        if (drafts.some(draft => paid.has(draft.id) && draft.premiums && !existing.result.find(row => row.id === draft.id)?.premiums)) {
+          throw new Error('该班次已到账，不能采用新版预计工资。可在工资结算中更正实际到账。')
+        }
         for (const shift of prepareShifts(drafts, existing.result, workplaces.result, today)) store.put(shift)
       } catch (error) { abort(error) }
     }

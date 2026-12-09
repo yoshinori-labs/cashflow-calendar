@@ -1,6 +1,12 @@
 # 开发状态
 
-当前版本 V0.0.3.1，加入 PWA 版本管理。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+当前版本 V0.0.3.2，新增日本深夜及法定休日工资加成。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+
+新增排班默认按新版估算。旧的未到账班次可预览并确认重算，已到账工资保留原快照。[规则及官方来源](requirements.md#日本法定工资加成)
+
+22 项自动化测试及生产构建通过。Chromium 和 WebKit 从 V0.0.3.1 更新后验证了旧班确认重算、跨午夜扣休、分日休日、日薪换算、账本保留和离线重开。iPhone 主屏幕真机待验收。
+
+## V0.0.3.1 PWA 更新
 
 首页底部显示运行版本并支持自动与手动检查。更新通过校验后等待确认，表单和数据库写入期间阻止刷新。数据库仍为版本 3。V0.0.3 无更新界面，可联网打开后关闭所有该应用的页面，再从原入口启动。
 

@@ -1,5 +1,7 @@
 import { validateDate } from './finance.ts'
 import type { CashEntry } from './finance.ts'
+import { shiftTiming, workBreakdown } from './premiums.ts'
+import type { MinuteRange, PremiumInput } from './premiums.ts'
 
 export type Rule = {
   kind: 'hourly' | 'daily'
@@ -17,24 +19,27 @@ export type Workplace = {
 export type Shift = {
   id: string; workplaceId: string; date: string; start: string; end: string
   rest: number; completed: boolean; note: string; rule?: Rule
+  premiums?: PremiumInput
+}
+export type PayBreakdown = {
+  ordinaryMinutes: MinuteRange; nightMinutes: MinuteRange
+  nightPremium: bigint; holidayPremium: bigint
+  uncertainBreaks: boolean; missingScheduled: boolean; legacy: boolean
 }
 export type Payroll = {
   id: string; workplaceId: string; name: string; start: string; end: string; payDate: string
   plannedDays: number; completedDays: number; minutes: number
   base: bigint; transport: bigint; total: bigint; completedPay: bigint
   shiftIds: string[]
+  breakdown?: PayBreakdown
 }
 export type Receipt = {
   id: string; expected: Payroll; amount: number; date: string; note: string
 }
 
-function timeMinutes(time: string) {
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('请输入有效的工作时间。')
-  return Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
-}
-
 export function shiftMinutes({start, end, rest}: Pick<Shift, 'start' | 'end' | 'rest'>) {
-  const elapsed = (timeMinutes(end) - timeMinutes(start) + 1440) % 1440
+  const timing = shiftTiming(start, end)
+  const elapsed = timing.end - timing.start
   if (!elapsed || !Number.isInteger(rest) || rest < 0 || rest >= elapsed) {
     throw new Error('上下班时间须不同，休息时间须小于班次总时长。')
   }
@@ -60,7 +65,11 @@ export function prepareShifts(drafts: Shift[], existing: Shift[], workplaces: Wo
   const keys = new Set(existing.filter(shift => !ids.has(shift.id)).map(key))
   return drafts.map(draft => {
     validateDate(draft.date)
-    shiftMinutes(draft)
+    const {rest} = workBreakdown(draft)
+    const scheduled = draft.premiums?.scheduledMinutes
+    if (scheduled !== undefined && (!Number.isInteger(scheduled) || scheduled <= 0 || scheduled > 1440)) {
+      throw new Error('请输入合同规定的每日所定劳动分钟数。')
+    }
     if (draft.completed && draft.date > today) throw new Error('未来排班只能设置为计划中。')
     const workplace = workplaces.find(place => place.id === draft.workplaceId)
     const previous = existing.find(shift => shift.id === draft.id)
@@ -72,7 +81,7 @@ export function prepareShifts(drafts: Shift[], existing: Shift[], workplaces: Wo
     keys.add(key(draft))
     payrollCycle(draft.date, previous?.rule ?? workplace.rule)
     return {
-      ...draft, note: draft.note.trim(),
+      ...draft, rest, note: draft.note.trim(),
       rule: previous?.rule ?? (draft.completed ? {...workplace.rule} : undefined),
     }
   })
@@ -80,12 +89,27 @@ export function prepareShifts(drafts: Shift[], existing: Shift[], workplaces: Wo
 
 export function shiftPay(shift: Shift, current: Rule) {
   const rule = shift.rule ?? current
-  const minutes = shiftMinutes(shift)
+  const work = workBreakdown(shift)
+  const {minutes, nightMinutes, ordinaryMinutes, holidayMinutes} = work
   const numerator = BigInt(rule.rate) * BigInt(minutes)
   const adjustment = rule.rounding === 'up' ? 59n : rule.rounding === 'nearest' ? 30n : 0n
   const base = rule.kind === 'daily' ? BigInt(rule.rate) : (numerator + adjustment) / 60n
   const transport = BigInt(rule.transport)
-  return { minutes, base, transport, total: base + transport }
+  const divisor = rule.kind === 'hourly' ? 60 : shift.premiums?.scheduledMinutes
+  const missingScheduled = !!shift.premiums && !divisor && (nightMinutes.max > 0 || holidayMinutes.max > 0)
+  function premium(minutesWorked: number, rate: bigint) {
+    if (!shift.premiums || !divisor) return 0n
+    const denominator = BigInt(divisor) * 100n
+    return (BigInt(rule.rate) * BigInt(minutesWorked) * rate + denominator / 2n) / denominator
+  }
+  const breakdown: PayBreakdown = {
+    nightMinutes, ordinaryMinutes,
+    nightPremium: premium(nightMinutes.min, 25n),
+    holidayPremium: premium(holidayMinutes.min, 35n),
+    uncertainBreaks: nightMinutes.min !== nightMinutes.max || holidayMinutes.min !== holidayMinutes.max,
+    missingScheduled, legacy: !shift.premiums,
+  }
+  return { minutes, base, transport, breakdown, total: base + transport + breakdown.nightPremium + breakdown.holidayPremium }
 }
 
 function monthDay(date: string, offset: number, day: number) {
@@ -136,6 +160,19 @@ export function buildPayroll(workplaces: Workplace[], shifts: Shift[], receipts:
     row.base += pay.base
     row.transport += pay.transport
     row.total += pay.total
+    if (!row.breakdown) {
+      row.breakdown = pay.breakdown
+    } else {
+      for (const segment of ['ordinaryMinutes', 'nightMinutes'] as const) {
+        row.breakdown[segment].min += pay.breakdown[segment].min
+        row.breakdown[segment].max += pay.breakdown[segment].max
+      }
+      row.breakdown.nightPremium += pay.breakdown.nightPremium
+      row.breakdown.holidayPremium += pay.breakdown.holidayPremium
+      row.breakdown.uncertainBreaks ||= pay.breakdown.uncertainBreaks
+      row.breakdown.missingScheduled ||= pay.breakdown.missingScheduled
+      row.breakdown.legacy ||= pay.breakdown.legacy
+    }
     if (shift.completed) row.completedPay += pay.total
   }
   return [...cycles.values()].map(({row, planned, completed}) => ({
