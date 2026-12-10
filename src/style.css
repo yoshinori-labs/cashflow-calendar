@@ -30,18 +30,12 @@ button:focus-visible { outline: 2px solid #00735d; outline-offset: -3px; }
 .balance .toolbar { align-items: flex-start; }
 .balance .toolbar > div { min-width: 0; }
 .balance .toolbar > button { flex: none; }
-.balance-value { margin: .4rem 0 .15rem; color: #005943; font-size: clamp(1.5rem, 6vw, 2.35rem); font-weight: 750; overflow-wrap: anywhere; }
+.balance-value { margin: .4rem 0 .15rem; font-size: clamp(1.5rem, 6vw, 2.35rem); font-weight: 750; overflow-wrap: anywhere; }
+.balance .toolbar .balance-settings { display: grid; place-items: center; width: 44px; padding: 0; border: 0; font-size: 1.2rem; color: #42665e; }
 .muted, .editor > p, .editor fieldset > p { color: #516660; }
 .balance .muted { margin: 0; font-size: .875rem; }
 .balance-setup { border-top: 1px solid #e5eeeb; padding: .85rem clamp(.85rem, 3vw, 1.35rem); }
 h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
-.forecast { border-top: 1px solid #dce7e3; padding: .9rem; }
-.forecast-summary { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
-.forecast-summary dt, .forecast > p:not(.forecast-closing) { color: #42665e; font-size: .875rem; }
-.forecast-summary dd { margin: .15rem 0 0; font-weight: 650; overflow-wrap: anywhere; }
-.forecast-closing { margin: .7rem 0 0; font-size: .9rem; }
-.forecast-closing strong { display: block; font-size: clamp(1.55rem, 5.5vw, 2.2rem); overflow-wrap: anywhere; }
-.forecast > p:not(.forecast-closing) { margin: .35rem 0 0; }
 .income { color: #006047; }
 .expense, .danger, .error { color: #a12b36; }
 .day { display: flex; flex-direction: column; align-items: center; padding: .3rem .05rem; }

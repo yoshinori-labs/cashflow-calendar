@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { monthGrid, monthsThrough, moveMonth, tokyoToday } from './calendar'
 import { deleteEntry, editSeries, readLedger, saveBaseline, saveEntry, saveNewSeries } from './database'
 import type { Records } from './database'
-import { actualBalance, isCompleted, monthBalance, parseYen, summarize, validateBaseline, validateEntry } from './finance'
+import { isCompleted, monthBalance, parseYen, summarize, validateBaseline, validateEntry } from './finance'
 import type { Baseline, CashEntry, Entry, EntryType } from './finance'
 import { buildPayroll, payrollEntries } from './payroll'
 import type { Shift } from './payroll'
@@ -192,8 +192,7 @@ function App() {
   const dayEntries = [...(ledger?.entries ?? []), ...recurring].filter(entry => entry.date === selected)
   const monthly = monthBalance(ledger?.baseline,
     [...entries, ...recurring.filter(row => row.amount === null).map(row => ({ ...row, amount: null }))], month, today)
-  const balance = ledger && actualBalance({baseline: ledger.baseline, entries}, today)
-  const showBaseline = ledger && (!ledger.baseline || editingBaseline)
+  const showBaseline = ledger && editingBaseline
 
   function selectDate(date: string) {
     if (date !== selected) {
@@ -290,19 +289,25 @@ function App() {
       {!ledger && !loadError && <p role="status">正在读取本地记录…</p>}
       <section className="balance" aria-labelledby="balance-title">
         <div className="toolbar">
-          <div>
-            <h2 id="balance-title">当前实际余额</h2>
-            <p className="balance-value" data-testid="balance">{balance === undefined ? '—' : yen.format(balance)}</p>
-            {ledger?.baseline && <p className="muted">基准日期 {dateLabel(ledger.baseline.date)}</p>}
+          <div className="balance-content" aria-live="polite">
+            <h2 id="balance-title">{Number(monthNumber)}月底预计余额</h2>
+            {monthly ? <>
+              <p className={`balance-value ${monthly.closing < 0n ? 'expense' : monthly.closing > 0n ? 'income' : ''}`}
+                data-testid="month-closing">{yen.format(monthly.closing)}</p>
+              <p className="muted">本月预计收入 {yen.format(monthly.income)} · 预计支出 {yen.format(monthly.expense)}</p>
+              {monthly.missing > 0 && <p className="muted">有 {monthly.missing} 笔账单金额待填写</p>}
+              {monthly.overdue > 0 && <p className="muted">有 {monthly.overdue} 笔逾期未完成，仅按预计处理。</p>}
+            </> : <p className="muted">暂无余额数据</p>}
           </div>
-          {ledger?.baseline && !editingBaseline &&
-            <button disabled={busy} onClick={() => { setEditingBaseline(true); setFormError('') }}>编辑初始余额</button>}
+          {ledger && <button className="balance-settings" type="button" aria-label="余额设置" title="余额设置"
+            aria-expanded={editingBaseline} disabled={busy}
+            onClick={() => { setEditingBaseline(!editingBaseline); setFormError('') }}><span aria-hidden="true">⚙</span></button>}
         </div>
         {showBaseline && (
           <div className="balance-setup">
-            {!ledger.baseline && <h3>设置初始余额</h3>}
-            <BaselineForm baseline={ledger.baseline} today={today} busy={busy} onSave={submitBaseline}
-              onCancel={ledger.baseline ? () => { setEditingBaseline(false); setFormError('') } : undefined} />
+            <h3>余额设置</h3>
+            <BaselineForm key={ledger.baseline?.date} baseline={ledger.baseline} today={today} busy={busy} onSave={submitBaseline}
+              onCancel={() => { setEditingBaseline(false); setFormError('') }} />
           </div>
         )}
       </section>
@@ -356,22 +361,6 @@ function App() {
           })}
         </div>
         <p className="legend"><i className="dot solid" /> 已完成 <i className="dot" /> 未完成</p>
-        {ledger && <section className="forecast" aria-label="月底余额预测">
-          {monthly ? <>
-            <dl className="forecast-summary">
-              <div><dt>月初余额</dt><dd>{yen.format(monthly.opening)}</dd></div>
-              <div><dt>本月收入合计</dt><dd>{yen.format(monthly.income)}</dd></div>
-              <div><dt>本月支出合计</dt><dd>{yen.format(monthly.expense)}</dd></div>
-            </dl>
-            <p className="forecast-closing">月底预计余额 <strong data-testid="month-closing"
-              className={monthly.closing < 0n ? 'expense' : monthly.closing > 0n ? 'income' : undefined}>
-              {yen.format(monthly.closing)}
-            </strong></p>
-            {monthly.missing > 0 && <p>有 {monthly.missing} 笔账单金额待填写</p>}
-            {monthly.overdue > 0 && <p>有 {monthly.overdue} 笔逾期未完成，仅按预计处理。</p>}
-            {ledger.baseline?.date.startsWith(month) && <p>从基准日 {ledger.baseline.date} 起算。</p>}
-          </> : <p>暂无余额数据</p>}
-        </section>}
       </section>
 
       <section className="details" aria-labelledby="details-title">

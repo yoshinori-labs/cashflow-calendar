@@ -1,6 +1,6 @@
 # 开发状态
 
-当前版本 V0.0.5.1，月历新增自余额基准日起连续结转的月底预计余额。已知收支按收付款日期计算，待填和逾期事项另行提示。Firebase 云同步仍待配置。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+当前版本 V0.0.5.2，首页顶部显示所选月份的月底预计余额，余额基准设置由图标打开。连续结转及实际余额算法保留，Firebase 云同步仍待配置。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
 
 ## V0.0.3.4 排班界面简化
 
