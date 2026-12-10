@@ -1,6 +1,7 @@
 import { validateDate, validateBaseline } from './finance.ts'
 import type { Baseline, Entry } from './finance.ts'
 import { buildPayroll, payrollCycle, shiftPay, validateWorkplace } from './payroll.ts'
+import { recurringKey, validateSeries } from './recurring.ts'
 import type { Payroll, Receipt, Shift, Workplace } from './payroll.ts'
 
 export type Snapshot = {
@@ -112,6 +113,7 @@ export function validateSnapshot(value: unknown): Snapshot {
     if (!Array.isArray(value) || value.length !== 2) invalid()
     const key = id(value[0])
     if (key === 'baseline') validateBaseline(object(value[1]) as Baseline)
+    if (key === recurringKey) validateSeries(value[1])
     return key
   })
   const entries = unique(data.entries, value => {

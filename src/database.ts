@@ -4,9 +4,11 @@ import { buildPayroll, prepareShifts, validateWorkplace } from './payroll.ts'
 import type { Payroll, Receipt, Shift, Workplace } from './payroll'
 import { backupStores, canonical, validateSnapshot } from './backup.ts'
 import type { Snapshot } from './backup'
+import { changeSeries, newSeries, recurringKey } from './recurring.ts'
+import type { MonthlyEntry, Scope, Series } from './recurring'
 
 const workStores = ['workplaces', 'shifts', 'receipts']
-export type Records = Ledger & { workplaces: Workplace[]; shifts: Shift[]; receipts: Receipt[] }
+export type Records = Ledger & { workplaces: Workplace[]; shifts: Shift[]; receipts: Receipt[]; recurring?: Series[] }
 
 export function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -62,6 +64,7 @@ async function transact<T>(
 export function readLedger(): Promise<Records> {
   return transact(['preferences', 'entries', ...workStores], 'readonly', transaction => {
     const baseline = transaction.objectStore('preferences').get('baseline')
+    const recurring = transaction.objectStore('preferences').get(recurringKey)
     const entries = transaction.objectStore('entries').getAll()
     const workplaces = transaction.objectStore('workplaces').getAll()
     const shifts = transaction.objectStore('shifts').getAll()
@@ -69,6 +72,7 @@ export function readLedger(): Promise<Records> {
     return () => ({
       baseline: baseline.result as Baseline | undefined, entries: entries.result as Entry[],
       workplaces: workplaces.result as Workplace[], shifts: shifts.result as Shift[], receipts: receipts.result as Receipt[],
+      ...(recurring.result ? { recurring: recurring.result as Series[] } : {}),
     })
   })
 }
@@ -137,6 +141,32 @@ export function deleteEntry(id: string): Promise<void> {
   return transact(['entries'], 'readwrite', transaction => {
     transaction.objectStore('entries').delete(id)
     return () => undefined
+  })
+}
+
+function writeSeries(update: (rows: Series[], transaction: IDBTransaction) => Series[]): Promise<void> {
+  return transact(['preferences', 'entries'], 'readwrite', (transaction, abort) => {
+    const settings = transaction.objectStore('preferences')
+    const read = settings.get(recurringKey)
+    read.onsuccess = () => {
+      try { settings.put(update(read.result ?? [], transaction), recurringKey) }
+      catch (error) { abort(error) }
+    }
+    return () => undefined
+  })
+}
+
+export function saveNewSeries(entry: MonthlyEntry, fixed: boolean, originalId?: string): Promise<void> {
+  return writeSeries((rows, transaction) => {
+    if (originalId) transaction.objectStore('entries').delete(originalId)
+    return [...rows, newSeries(entry.id, entry, fixed)]
+  })
+}
+
+export function editSeries(id: string, slot: string, scope: Scope, entry: MonthlyEntry | null, repeat = true, fixed = false) {
+  return writeSeries(rows => {
+    if (!rows.some(row => row.id === id)) throw new Error('重复收支已变更，请刷新后重试。')
+    return rows.map(row => row.id === id ? changeSeries(row, slot, scope, entry, repeat, fixed) : row)
   })
 }
 

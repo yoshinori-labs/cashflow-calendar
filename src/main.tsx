@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { monthGrid, moveMonth, tokyoToday } from './calendar'
-import { deleteEntry, readLedger, saveBaseline, saveEntry } from './database'
+import { deleteEntry, editSeries, readLedger, saveBaseline, saveEntry, saveNewSeries } from './database'
 import type { Records } from './database'
 import { actualBalance, isCompleted, parseYen, summarize, validateBaseline, validateEntry } from './finance'
 import type { Baseline, CashEntry, Entry, EntryType } from './finance'
@@ -11,6 +11,8 @@ import type { Shift } from './payroll'
 import { DayShifts, PayrollRows, WorkMonth, WorkSettings } from './work'
 import { appVersion, useAppUpdate } from './app-update'
 import { BackupPanel } from './backup-panel'
+import { occurrences, validateMonthly } from './recurring'
+import type { MonthlyEntry, Occurrence, Scope } from './recurring'
 import './style.css'
 
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -26,7 +28,7 @@ const yen = new Intl.NumberFormat('ja-JP', {
   style: 'currency', currency: 'JPY', maximumFractionDigits: 0,
 })
 
-type Draft = Omit<Entry, 'amount'> & { amount: string }
+type Draft = Omit<Entry, 'amount'> & { amount: string; repeat: boolean; fixed: boolean; scope: Scope; occurrence?: Occurrence }
 
 function dateLabel(date: string) {
   const [year, month, day] = date.split('-').map(Number)
@@ -34,7 +36,7 @@ function dateLabel(date: string) {
 }
 
 function newEntry(date: string): Draft {
-  return { id: '', type: 'expense', title: '', amount: '', date, completed: false, note: '' }
+  return { id: '', type: 'expense', title: '', amount: '', date, completed: false, note: '', repeat: false, fixed: true, scope: 'one' }
 }
 
 function createEntryId(): string {
@@ -80,6 +82,7 @@ function EntryForm({ draft, today, busy, onChange, onSave, onCancel }: {
   onCancel: () => void
 }) {
   const future = draft.date > today
+  const optional = (draft.repeat && !draft.fixed) || (!!draft.occurrence && (draft.scope === 'one' || !draft.repeat))
   return (
     <form className="editor" data-update-editor onSubmit={onSave} aria-label={draft.id ? '编辑收支' : '添加收支'}>
       <fieldset disabled={busy}>
@@ -99,11 +102,11 @@ function EntryForm({ draft, today, busy, onChange, onSave, onCancel }: {
             <input value={draft.title} required onChange={event => onChange({ ...draft, title: event.target.value })} />
           </label>
           <label>金额（日元）
-            <input value={draft.amount} inputMode="numeric" required
-              onChange={event => onChange({ ...draft, amount: event.target.value })} />
+            <input value={draft.amount} inputMode="numeric" required={!optional}
+              onChange={event => onChange({ ...draft, amount: event.target.value, completed: !!event.target.value.trim() && draft.completed })} />
           </label>
           <label>状态
-            <select value={draft.completed && !future ? 'completed' : 'pending'} disabled={future}
+            <select value={draft.completed && !future ? 'completed' : 'pending'} disabled={future || !draft.amount.trim()}
               onChange={event => onChange({ ...draft, completed: event.target.value === 'completed' })}>
               <option value="pending">未完成</option>
               <option value="completed">已完成</option>
@@ -112,6 +115,16 @@ function EntryForm({ draft, today, busy, onChange, onSave, onCancel }: {
           <label>备注（选填）
             <input value={draft.note} onChange={event => onChange({ ...draft, note: event.target.value })} />
           </label>
+        </div>
+        <div className="actions">
+          <label><input type="checkbox" checked={draft.repeat} onChange={event =>
+            onChange({ ...draft, repeat: event.target.checked, fixed: event.target.checked ? true : draft.fixed })} /> 每月执行</label>
+          {draft.repeat && <label><input type="checkbox" checked={draft.fixed} onChange={event =>
+            onChange({ ...draft, fixed: event.target.checked })} /> 金额一致</label>}
+          {draft.occurrence && <label>修改范围 <select value={draft.scope} onChange={event =>
+            onChange({ ...draft, scope: event.target.value as Scope })}>
+            <option value="one">仅本次</option><option value="future">本次及以后</option>
+          </select></label>}
         </div>
         {future && <p>未来日期的记录将在发生后由你确认完成。</p>}
         <div className="actions">
@@ -133,6 +146,7 @@ function App() {
   const [busy, setBusy] = useState(false)
   const [editingBaseline, setEditingBaseline] = useState(false)
   const [draft, setDraft] = useState<Draft>()
+  const [deleting, setDeleting] = useState<string>()
   const saving = useRef(0)
   const update = useAppUpdate(() => !saving.current && !document.querySelector('form[data-update-editor]'))
 
@@ -164,14 +178,19 @@ function App() {
   const payroll = [...projected.filter(row => !paid.has(row.id)), ...receipts.map(receipt => receipt.expected)]
     .sort((a, b) => b.end.localeCompare(a.end))
   const dailyPayroll = payroll.filter(row => (paid.get(row.id)?.date ?? row.payDate) === selected)
-  const entries = [...(ledger?.entries ?? []), ...payrollEntries(projected, receipts)]
+  const gridDates = monthGrid(month)
+  const months = [...new Set([...gridDates, selected].map(date => date.slice(0, 7)))]
+  const recurring = occurrences(ledger?.recurring ?? [], months)
+  const missing = new Set(recurring.filter(row => row.amount === null).map(row => row.date))
+  const entries = [...(ledger?.entries ?? []), ...payrollEntries(projected, receipts),
+    ...recurring.flatMap(row => row.amount === null ? [] : [{ ...row, amount: row.amount }])]
   const entriesByDate = new Map<string, CashEntry[]>()
   for (const entry of entries) {
     const entries = entriesByDate.get(entry.date) ?? []
     entries.push(entry)
     entriesByDate.set(entry.date, entries)
   }
-  const dayEntries = ledger?.entries.filter(entry => entry.date === selected) ?? []
+  const dayEntries = [...(ledger?.entries ?? []), ...recurring].filter(entry => entry.date === selected)
   const monthly = summarize(entries.filter(entry => entry.date.startsWith(month)), today)
   const balance = ledger && actualBalance({baseline: ledger.baseline, entries}, today)
   const showBaseline = ledger && (!ledger.baseline || editingBaseline)
@@ -179,6 +198,7 @@ function App() {
   function selectDate(date: string) {
     if (date !== selected) {
       setDraft(undefined)
+      setDeleting(undefined)
       setFormError('')
     }
     setSelected(date)
@@ -218,16 +238,29 @@ function App() {
     event.preventDefault()
     if (!draft) return
     void mutate(async () => {
-      const entry = validateEntry({ ...draft, id: draft.id || createEntryId(), amount: parseYen(draft.amount) }, tokyoToday())
-      await saveEntry(entry)
+      const { id, type, title, date, completed, note, amount, occurrence, repeat, fixed, scope } = draft
+      const entry = validateMonthly({ id: occurrence?.id ?? (repeat ? createEntryId() : id || createEntryId()),
+        type, title, date, completed, note, amount: amount.trim() ? parseYen(amount) : null }, tokyoToday())
+      if (occurrence) await editSeries(occurrence.seriesId, occurrence.slot, scope, entry, repeat, fixed)
+      else if (repeat) await saveNewSeries(entry, fixed, id || undefined)
+      else {
+        if (entry.amount === null) throw new Error('请填写金额。')
+        await saveEntry({ ...entry, amount: entry.amount })
+      }
     }, () => {
       setDraft(undefined)
       selectDate(draft.date)
     })
   }
 
-  function toggle(entry: Entry) {
-    void mutate(() => saveEntry(validateEntry({ ...entry, completed: !isCompleted(entry, tokyoToday()) }, tokyoToday())))
+  function toggle(entry: MonthlyEntry | Occurrence) {
+    void mutate(async () => {
+      if (entry.amount === null) throw new Error('请先填写金额。')
+      const updated = validateEntry({ id: entry.id, date: entry.date, title: entry.title, type: entry.type,
+        note: entry.note, amount: entry.amount, completed: !entry.completed }, tokyoToday())
+      if ('seriesId' in entry) await editSeries(entry.seriesId, entry.slot, 'one', updated)
+      else await saveEntry(updated)
+    })
   }
 
   const work = ledger && { records: ledger, today, busy, mutate }
@@ -293,10 +326,11 @@ function App() {
             )))}
           </dl>
         )}
+        {[...missing].some(date => date.startsWith(month)) && <p className="work-month">有收支待填，预计金额尚不完整。</p>}
         {ledger && <WorkMonth records={ledger} month={month} yen={yen} />}
         <div className="grid">
           {weekdays.map(label => <div className="weekday" key={label}>{label}</div>)}
-          {monthGrid(month).map(date => {
+          {gridDates.map(date => {
             const totals = summarize(entriesByDate.get(date) ?? [], today)
             const shifts = shiftsByDate.get(date)?.sort((a,b) => a.start.localeCompare(b.start)) ?? []
             return (
@@ -313,6 +347,7 @@ function App() {
                     <span className="day-work-rest">休 {shift.rest} 分</span>
                   </span>
                 )}
+                {missing.has(date) && <span className="day-total">待填</span>}
                 {types.map(type => {
                   const done = totals.completed[type.key]
                   const pending = totals.pending[type.key]
@@ -350,32 +385,43 @@ function App() {
           <ul className="entries">
             {dayEntries.map(entry => {
               const type = types[entry.type === 'income' ? 0 : 1]
-              const completed = isCompleted(entry, today)
+              const completed = entry.amount !== null && isCompleted({ ...entry, amount: entry.amount }, today)
+              const occurrence = 'seriesId' in entry ? entry : undefined
               return (
                 <li key={entry.id}>
                   <div className="entry-heading">
                     <h3>{entry.title}</h3>
-                    <strong className={type.key}>{type.sign}{yen.format(entry.amount)}</strong>
+                    <strong className={type.key}>{entry.amount === null ? '待填' : type.sign + yen.format(entry.amount)}</strong>
                   </div>
                   <p>{type.label} · {completed ? '已完成' : '未完成'}</p>
                   {entry.note && <p>{entry.note}</p>}
                   <div className="actions">
                     <button disabled={busy} onClick={() => {
-                      setDraft({ ...entry, amount: String(entry.amount) })
+                      setDraft({ ...entry, amount: entry.amount === null ? '' : String(entry.amount),
+                        repeat: !!occurrence, fixed: occurrence?.fixed ?? true, scope: 'one', occurrence })
                       setFormError('')
                       requestAnimationFrame(() => document.querySelector('[aria-label="编辑收支"]')?.scrollIntoView({ block: 'nearest' }))
-                    }}>编辑</button>
-                    {entry.date <= today && <button disabled={busy} onClick={() => toggle(entry)}>
+                    }}>{entry.amount === null ? '填写金额' : '编辑'}</button>
+                    {entry.amount !== null && entry.date <= today && <button disabled={busy} onClick={() => toggle(entry)}>
                       {completed ? '标记未完成' : '标记已完成'}
                     </button>}
                     <button className="danger" disabled={busy} onClick={() => {
-                      if (window.confirm(`删除「${entry.title}」？`)) {
+                      if (occurrence) setDeleting(entry.id)
+                      else if (window.confirm(`删除「${entry.title}」？`)) {
                         void mutate(() => deleteEntry(entry.id), () => {
                           if (draft?.id === entry.id) setDraft(undefined)
                         })
                       }
                     }}>删除</button>
                   </div>
+                  {occurrence && deleting === entry.id && <div className="actions" aria-label="删除范围">
+                    {(['one', 'future'] as const).map(scope =>
+                      <button key={scope} disabled={busy} onClick={() => void mutate(
+                        () => editSeries(occurrence.seriesId, occurrence.slot, scope, null),
+                        () => { setDeleting(undefined); if (draft?.id === entry.id) setDraft(undefined) },
+                      )}>{scope === 'one' ? '仅本次' : '本次及以后'}</button>)}
+                    <button onClick={() => setDeleting(undefined)}>取消</button>
+                  </div>}
                 </li>
               )
             })}
