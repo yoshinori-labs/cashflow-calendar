@@ -74,3 +74,31 @@ export function summarize(entries: CashEntry[], today: string) {
   }
   return totals
 }
+
+export function monthBalance(
+  baseline: Baseline | undefined,
+  entries: readonly (Omit<CashEntry, 'amount'> & { amount: CashEntry['amount'] | null })[],
+  month: string,
+  today: string,
+) {
+  if (!baseline || month < baseline.date.slice(0, 7)) return undefined
+  let opening = BigInt(baseline.amount)
+  let income = 0n
+  let expense = 0n
+  let missing = 0
+  let overdue = 0
+  for (const entry of entries) {
+    const entryMonth = entry.date.slice(0, 7)
+    if (entry.date < baseline.date || entryMonth > month) continue
+    if (!entry.completed && entry.date < today) overdue++
+    if (entry.amount === null) {
+      missing++
+      continue
+    }
+    const amount = BigInt(entry.amount)
+    if (entryMonth < month) opening += entry.type === 'income' ? amount : -amount
+    else if (entry.type === 'income') income += amount
+    else expense += amount
+  }
+  return { opening, income, expense, closing: opening + income - expense, missing, overdue }
+}

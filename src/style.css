@@ -35,10 +35,13 @@ button:focus-visible { outline: 2px solid #00735d; outline-offset: -3px; }
 .balance .muted { margin: 0; font-size: .875rem; }
 .balance-setup { border-top: 1px solid #e5eeeb; padding: .85rem clamp(.85rem, 3vw, 1.35rem); }
 h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
-.month-summary { margin: 0; padding: 0 clamp(.75rem, 3vw, 1.35rem) .85rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
-.month-summary div { padding: .5rem .65rem; background: #f4faf8; border-radius: .55rem; }
-.month-summary dt { color: #42665e; font-size: .875rem; }
-.month-summary dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.forecast { border-top: 1px solid #dce7e3; padding: .9rem; }
+.forecast-summary { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
+.forecast-summary dt, .forecast > p:not(.forecast-closing) { color: #42665e; font-size: .875rem; }
+.forecast-summary dd { margin: .15rem 0 0; font-weight: 650; overflow-wrap: anywhere; }
+.forecast-closing { margin: .7rem 0 0; font-size: .9rem; }
+.forecast-closing strong { display: block; font-size: clamp(1.55rem, 5.5vw, 2.2rem); overflow-wrap: anywhere; }
+.forecast > p:not(.forecast-closing) { margin: .35rem 0 0; }
 .income { color: #006047; }
 .expense, .danger, .error { color: #a12b36; }
 .day { display: flex; flex-direction: column; align-items: center; padding: .3rem .05rem; }
@@ -67,7 +70,6 @@ button:disabled { cursor: default; opacity: .65; }
 .form-pair input, .form-pair select { width: 100%; min-width: 0; min-height: 44px; font: inherit; font-size: 1rem; color: inherit; border: 1px solid #b7cec6; padding: .35rem .45rem; border-radius: .5rem; background: #fff; }
 .form-pair input[type="date"] { appearance: none; }
 .editor fieldset > p { margin: .65rem 0 0; }
-@media (max-width: 580px) { .month-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 390px) { .form-pair { grid-template-columns: minmax(0, 1fr); } }
 .work-panel { border: 1px solid #dce7e3; border-radius: 1rem; margin-top: 1rem; padding: 1rem; }
 .work-panel summary { font-weight: 650; cursor: pointer; min-height: 44px; align-content: center; }

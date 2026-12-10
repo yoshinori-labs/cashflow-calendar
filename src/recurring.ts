@@ -20,6 +20,7 @@ function template(series: Series, month: string) {
 }
 
 export function occurrences(series: Series[], months: string[]): Occurrence[] {
+  const requested = new Set(months)
   return series.flatMap(item => {
     const overrides = new Map(item.overrides.map(row => [row.month, row]))
     return [...new Set([...months, ...overrides.keys()])].flatMap(slot => {
@@ -27,7 +28,7 @@ export function occurrences(series: Series[], months: string[]): Occurrence[] {
       const saved = overrides.get(slot)
       const override = saved?.entry
       if (override === null || (!rule && !override?.completed && !saved?.keep)) return []
-      if (!override && !months.includes(slot)) return []
+      if (!override && !requested.has(slot)) return []
       const id = `monthly:${item.id}:${slot}`
       const entry = override ?? (rule && { id, type: rule.type, title: rule.title, note: rule.note,
         amount: rule.amount, date: monthDate(slot, rule.day), completed: false })

@@ -19,3 +19,15 @@ export function monthGrid(month: string): string[] {
     new Date(Date.UTC(year, number - 1, index - leading + 1)).toISOString().slice(0, 10),
   )
 }
+
+export function monthsThrough(first: string, last: string): string[] {
+  const months: string[] = []
+  const cursor = new Date(first + '-01T00:00:00Z')
+  for (let month = first; month <= last; ) {
+    months.push(month)
+    if (month === last) break
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1)
+    month = cursor.toISOString().slice(0, 7)
+  }
+  return months
+}

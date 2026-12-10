@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { monthGrid, moveMonth, tokyoToday } from './calendar'
+import { monthGrid, monthsThrough, moveMonth, tokyoToday } from './calendar'
 import { deleteEntry, editSeries, readLedger, saveBaseline, saveEntry, saveNewSeries } from './database'
 import type { Records } from './database'
-import { actualBalance, isCompleted, parseYen, summarize, validateBaseline, validateEntry } from './finance'
+import { actualBalance, isCompleted, monthBalance, parseYen, summarize, validateBaseline, validateEntry } from './finance'
 import type { Baseline, CashEntry, Entry, EntryType } from './finance'
 import { buildPayroll, payrollEntries } from './payroll'
 import type { Shift } from './payroll'
@@ -19,10 +19,6 @@ const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '�
 const types = [
   { key: 'income', label: '收入', sign: '+' },
   { key: 'expense', label: '支出', sign: '−' },
-] as const
-const statuses = [
-  { key: 'completed', label: '已完成' },
-  { key: 'pending', label: '未完成' },
 ] as const
 const yen = new Intl.NumberFormat('ja-JP', {
   style: 'currency', currency: 'JPY', maximumFractionDigits: 0,
@@ -179,7 +175,10 @@ function App() {
     .sort((a, b) => b.end.localeCompare(a.end))
   const dailyPayroll = payroll.filter(row => (paid.get(row.id)?.date ?? row.payDate) === selected)
   const gridDates = monthGrid(month)
-  const months = [...new Set([...gridDates, selected].map(date => date.slice(0, 7)))]
+  const months = [...new Set([
+    ...[...gridDates, selected].map(date => date.slice(0, 7)),
+    ...(ledger?.baseline ? monthsThrough(ledger.baseline.date.slice(0, 7), month) : []),
+  ])]
   const recurring = occurrences(ledger?.recurring ?? [], months)
   const missing = new Set(recurring.filter(row => row.amount === null).map(row => row.date))
   const entries = [...(ledger?.entries ?? []), ...payrollEntries(projected, receipts),
@@ -191,7 +190,8 @@ function App() {
     entriesByDate.set(entry.date, entries)
   }
   const dayEntries = [...(ledger?.entries ?? []), ...recurring].filter(entry => entry.date === selected)
-  const monthly = summarize(entries.filter(entry => entry.date.startsWith(month)), today)
+  const monthly = monthBalance(ledger?.baseline,
+    [...entries, ...recurring.filter(row => row.amount === null).map(row => ({ ...row, amount: null }))], month, today)
   const balance = ledger && actualBalance({baseline: ledger.baseline, entries}, today)
   const showBaseline = ledger && (!ledger.baseline || editingBaseline)
 
@@ -316,17 +316,6 @@ function App() {
             <button aria-label="下个月" onClick={() => setMonth(moveMonth(month, 1))}>›</button>
           </div>
         </div>
-        {ledger && (
-          <dl className="month-summary" aria-label="所选月份收支">
-            {statuses.flatMap(status => types.map(type => (
-              <div key={`${status.key}-${type.key}`}>
-                <dt>{status.label}{type.label}</dt>
-                <dd className={type.key}>{yen.format(monthly[status.key][type.key])}</dd>
-              </div>
-            )))}
-          </dl>
-        )}
-        {[...missing].some(date => date.startsWith(month)) && <p className="work-month">有收支待填，预计金额尚不完整。</p>}
         {ledger && <WorkMonth records={ledger} month={month} yen={yen} />}
         <div className="grid">
           {weekdays.map(label => <div className="weekday" key={label}>{label}</div>)}
@@ -367,6 +356,22 @@ function App() {
           })}
         </div>
         <p className="legend"><i className="dot solid" /> 已完成 <i className="dot" /> 未完成</p>
+        {ledger && <section className="forecast" aria-label="月底余额预测">
+          {monthly ? <>
+            <dl className="forecast-summary">
+              <div><dt>月初余额</dt><dd>{yen.format(monthly.opening)}</dd></div>
+              <div><dt>本月收入合计</dt><dd>{yen.format(monthly.income)}</dd></div>
+              <div><dt>本月支出合计</dt><dd>{yen.format(monthly.expense)}</dd></div>
+            </dl>
+            <p className="forecast-closing">月底预计余额 <strong data-testid="month-closing"
+              className={monthly.closing < 0n ? 'expense' : monthly.closing > 0n ? 'income' : undefined}>
+              {yen.format(monthly.closing)}
+            </strong></p>
+            {monthly.missing > 0 && <p>有 {monthly.missing} 笔账单金额待填写</p>}
+            {monthly.overdue > 0 && <p>有 {monthly.overdue} 笔逾期未完成，仅按预计处理。</p>}
+            {ledger.baseline?.date.startsWith(month) && <p>从基准日 {ledger.baseline.date} 起算。</p>}
+          </> : <p>暂无余额数据</p>}
+        </section>}
       </section>
 
       <section className="details" aria-labelledby="details-title">

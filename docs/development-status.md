@@ -1,6 +1,6 @@
 # 开发状态
 
-当前版本 V0.0.5，交付每月重复收支，接续路线图中的固定支出版本。周期规则与例外按账本设置持久化并纳入备份。Firebase 云同步仍待配置。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
+当前版本 V0.0.5.1，月历新增自余额基准日起连续结转的月底预计余额。已知收支按收付款日期计算，待填和逾期事项另行提示。Firebase 云同步仍待配置。[正式版](https://yoshinori-labs.github.io/cashflow-calendar/) · [发布工作流](https://github.com/yoshinori-labs/cashflow-calendar/actions/workflows/pages.yml)
 
 ## V0.0.3.4 排班界面简化
 
